@@ -64,6 +64,72 @@ class VirusTotalRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun enrichReport(apiKey: String, report: FileReportResponse): FileReportResponse {
+        val data = report.data
+        val isUrl = data.type == "url" || data.attributes.url != null
+        val id = data.id
+        if (id.isBlank()) return report
+
+        var merged = data
+
+        if (merged.relationships.isNullOrEmpty()) {
+            val relResponse = fetchWithRelationships(apiKey, id, isUrl)
+            val relData = relResponse?.data
+            if (relData != null) {
+                merged = merged.copy(
+                    relationships = relData.relationships?.takeIf { it.isNotEmpty() } ?: merged.relationships,
+                    attributes = if (relData.attributesRaw.size >= merged.attributesRaw.size) relData.attributes else merged.attributes,
+                    attributesRaw = if (relData.attributesRaw.size >= merged.attributesRaw.size) relData.attributesRaw else merged.attributesRaw
+                )
+            }
+        }
+
+        if (!isUrl && merged.behaviourSummary.isNullOrEmpty()) {
+            val behaviour = runCatching { api.getFileBehaviourSummary(apiKey, id) }.getOrNull()
+            val summaryObj = if (behaviour?.isSuccessful == true) behaviour.body()?.data else null
+            if (summaryObj != null && summaryObj.isNotEmpty()) {
+                merged = merged.copy(behaviourSummary = summaryObj)
+            }
+        }
+
+        return if (merged == data) report else report.copy(data = merged)
+    }
+
+    private suspend fun fetchWithRelationships(
+        apiKey: String,
+        id: String,
+        isUrl: Boolean
+    ): FileReportResponse? {
+        val fullList = if (isUrl) URL_REL_FULL else FILE_REL_FULL
+        val first = runCatching {
+            if (isUrl) api.getUrlReport(apiKey, id, fullList) else api.getFileReport(apiKey, id, fullList)
+        }.getOrNull()
+        if (first?.isSuccessful == true && first.body() != null) {
+            return first.body()
+        }
+        if (first != null && (first.code() == 400 || first.code() == 403)) {
+            val basicList = if (isUrl) URL_REL_BASIC else FILE_REL_BASIC
+            val fallback = runCatching {
+                if (isUrl) api.getUrlReport(apiKey, id, basicList) else api.getFileReport(apiKey, id, basicList)
+            }.getOrNull()
+            if (fallback?.isSuccessful == true) {
+                return fallback.body()
+            }
+        }
+        return null
+    }
+
+    private companion object {
+        const val FILE_REL_FULL =
+            "contacted_domains,contacted_ips,contacted_urls,embedded_domains,embedded_ips,embedded_urls,itw_urls,dropped_files,execution_parents,bundled_files"
+        const val FILE_REL_BASIC =
+            "contacted_domains,contacted_ips,contacted_urls,embedded_domains,embedded_ips,embedded_urls"
+        const val URL_REL_FULL =
+            "contacted_domains,contacted_ips,downloaded_files,communicating_files,redirecting_urls,last_serving_ip_address"
+        const val URL_REL_BASIC =
+            "contacted_domains,contacted_ips,last_serving_ip_address"
+    }
+
     override suspend fun uploadFile(
         apiKey: String,
         file: File,

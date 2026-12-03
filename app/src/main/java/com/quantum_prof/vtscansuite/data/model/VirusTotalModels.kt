@@ -33,7 +33,16 @@ data class ReportData(
      * typisierte [ReportAttributes]-Modell (noch) nicht kennt. So kann die Ergebnisseite
      * im Detailed-Modus wirklich ALLES anzeigen, was die API liefert.
      */
-    val attributesRaw: JsonObject = JsonObject(emptyMap())
+    val attributesRaw: JsonObject = JsonObject(emptyMap()),
+    /** VirusTotal `relationships`-Block (z. B. contacted_domains, contacted_ips, dropped_files). */
+    val relationships: JsonObject? = null,
+    /** Zusammengefasste Sandbox-Verhaltens- und Netzwerkdaten (/files/{id}/behaviour_summary). */
+    val behaviourSummary: JsonObject? = null
+)
+
+@Serializable
+data class BehaviourSummaryResponse(
+    val data: JsonObject = JsonObject(emptyMap())
 )
 
 /**
@@ -56,7 +65,9 @@ object ReportDataSerializer : KSerializer<ReportData> {
         val type = root["type"]?.jsonPrimitive?.content ?: ""
         val rawAttrs = root["attributes"] as? JsonObject ?: JsonObject(emptyMap())
         val typed = input.json.decodeFromJsonElement(ReportAttributes.serializer(), rawAttrs)
-        return ReportData(id, type, typed, rawAttrs)
+        val relationships = root["relationships"] as? JsonObject
+        val behaviourSummary = root["behaviour_summary"] as? JsonObject
+        return ReportData(id, type, typed, rawAttrs, relationships, behaviourSummary)
     }
 
     override fun serialize(encoder: Encoder, value: ReportData) {
@@ -72,6 +83,8 @@ object ReportDataSerializer : KSerializer<ReportData> {
                 put("id", value.id)
                 put("type", value.type)
                 put("attributes", attrs)
+                value.relationships?.takeIf { it.isNotEmpty() }?.let { put("relationships", it) }
+                value.behaviourSummary?.takeIf { it.isNotEmpty() }?.let { put("behaviour_summary", it) }
             }
         )
     }

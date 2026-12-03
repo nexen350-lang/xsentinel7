@@ -2,6 +2,7 @@
 package com.quantum_prof.vtscansuite.data.remote
 
 import com.quantum_prof.vtscansuite.data.model.AnalysisResponse
+import com.quantum_prof.vtscansuite.data.model.BehaviourSummaryResponse
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.FileUploadResponse
 import com.quantum_prof.vtscansuite.data.model.UploadUrlResponse
@@ -15,8 +16,15 @@ interface VTScanApiService {
     @GET("files/{id}")
     suspend fun getFileReport(
         @Header("x-apikey") apiKey: String,
-        @Path("id") fileHash: String
+        @Path("id") fileHash: String,
+        @Query("relationships") relationships: String? = null
     ): Response<FileReportResponse>
+
+    @GET("files/{id}/behaviour_summary")
+    suspend fun getFileBehaviourSummary(
+        @Header("x-apikey") apiKey: String,
+        @Path("id") fileHash: String
+    ): Response<BehaviourSummaryResponse>
 
     // ---- URL-Analyse ----
     @FormUrlEncoded
@@ -29,7 +37,8 @@ interface VTScanApiService {
     @GET("urls/{id}")
     suspend fun getUrlReport(
         @Header("x-apikey") apiKey: String,
-        @Path("id") urlId: String
+        @Path("id") urlId: String,
+        @Query("relationships") relationships: String? = null
     ): Response<FileReportResponse>
 
     @Multipart

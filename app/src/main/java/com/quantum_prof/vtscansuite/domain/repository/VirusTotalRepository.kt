@@ -38,4 +38,11 @@ interface VirusTotalRepository {
         url: String,
         onProgress: ProgressCallback = { _, _ -> }
     ): Result<FileReportResponse>
+
+    /**
+     * Best-effort enrichment of a fetched report with VirusTotal relationships
+     * (contacted domains/IPs/URLs, dropped/bundled files, etc.) and sandbox
+     * behaviour/network summary (/files/{id}/behaviour_summary). Never fails the scan.
+     */
+    suspend fun enrichReport(apiKey: String, report: FileReportResponse): FileReportResponse = report
 }

@@ -182,6 +182,7 @@ fun DashboardScreen(
     onSaveApiKey: (String) -> Unit,
     onOpenSavedScan: (SavedScan) -> Unit,
     onDeleteSavedScan: (SavedScan) -> Unit,
+    onClearSavedScans: () -> Unit = {},
     onNavigateToResults: (FileReportResponse, String) -> Unit,
     onDismissError: () -> Unit,
     showHelp: Boolean,
@@ -367,7 +368,8 @@ fun DashboardScreen(
                         savedScans = savedScans,
                         apiKeySaved = apiKeySaved,
                         onOpenSavedScan = { onOpenSavedScan(it) },
-                        onDeleteSavedScan = { onDeleteSavedScan(it) }
+                        onDeleteSavedScan = { onDeleteSavedScan(it) },
+                        onClearSavedScans = onClearSavedScans
                     )
                     DashboardSubScreen.Settings -> SettingsScreen(
                         apiKeySaved = apiKeySaved,
@@ -2126,8 +2128,42 @@ fun SavedScansScreen(
     savedScans: List<SavedScan>,
     apiKeySaved: Boolean,
     onOpenSavedScan: (SavedScan) -> Unit,
-    onDeleteSavedScan: (SavedScan) -> Unit
+    onDeleteSavedScan: (SavedScan) -> Unit,
+    onClearSavedScans: () -> Unit = {}
 ) {
+    val view = LocalView.current
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Clear scan history?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This will remove all ${savedScans.size} saved reports from history. " +
+                        "Re-scanning those files or links afterward will query VirusTotal again."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        triggerHaptic(view, HapticType.CLICK)
+                        showClearConfirm = false
+                        onClearSavedScans()
+                    }
+                ) {
+                    Text("Clear all")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2135,16 +2171,43 @@ fun SavedScansScreen(
             .padding(top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            "Your saved scans",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Saved scans",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black
+            )
+            if (savedScans.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        triggerHaptic(view, HapticType.CLICK)
+                        showClearConfirm = true
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Clear history",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
         Text(
             text = if (apiKeySaved) {
-                "Reopen any scan to automatically refresh it with the latest VirusTotal results."
+                "Completed scans are saved automatically so re-scanning the same file or link uses your saved report without spending API quota."
             } else {
-                "Add an API key to refresh on reopen — saved results still open from cache."
+                "Saved scans open offline without an API key. Add a key in Settings to scan new items or refresh reports."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2177,7 +2240,7 @@ fun SavedScansScreen(
                     }
                     Text("No saved scans yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Open a result and tap the bookmark icon to save it here.",
+                        "Every scan you run is saved here automatically so you never scan the same file twice.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

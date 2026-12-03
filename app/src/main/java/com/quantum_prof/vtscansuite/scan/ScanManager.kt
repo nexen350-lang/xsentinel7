@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.SavedScan
+import com.quantum_prof.vtscansuite.data.model.savedScanFrom
 import com.quantum_prof.vtscansuite.data.remote.RateLimitException
 import com.quantum_prof.vtscansuite.data.repository.PrefsRepository
 import com.quantum_prof.vtscansuite.data.repository.SavedScansRepository
@@ -93,21 +95,29 @@ class ScanManager @Inject constructor(
         }
     }
 
-    fun scanUrl(url: String) = start(url.trim()) { key, onProgress ->
-        repository.scanUrl(key, url, onProgress)
+    fun scanUrl(url: String) = start(url.trim()) { onProgress, requireKey ->
+        val normalized = normalizeUrl(url)
+        val urlId = vtUrlId(normalized)
+        val cached = runCatching { savedScansRepository.findUrl(normalized, urlId) }.getOrNull()
+        if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+            Result.success(ScanOutcome(cached.report, fromCache = true))
+        } else {
+            val key = requireKey()
+            repository.scanUrl(key, url, onProgress).map { ScanOutcome(it, fromCache = false) }
+        }
     }
 
-    fun scanApp(apkFile: File, name: String, isSystemApp: Boolean = false) = start(name) { key, onProgress ->
+    fun scanApp(apkFile: File, name: String, isSystemApp: Boolean = false) = start(name) { onProgress, requireKey ->
         val subject = if (isSystemApp) UploadSubject.SYSTEM_APP else UploadSubject.INSTALLED_APP
-        analyzeFile(key, apkFile, subject, onProgress, deleteAfter = false)
+        analyzeFile(apkFile, subject, onProgress, deleteAfter = false, requireKey = requireKey)
     }
 
     fun scanUri(uri: Uri) {
         val name = queryDisplayName(uri) ?: "file"
-        start(name) { key, onProgress ->
+        start(name) { onProgress, requireKey ->
             onProgress(ScanPhase.CHECKING, null)
             val temp = copyToCache(uri, name)
-            analyzeFile(key, temp, UploadSubject.PICKED_FILE, onProgress, deleteAfter = true)
+            analyzeFile(temp, UploadSubject.PICKED_FILE, onProgress, deleteAfter = true, requireKey = requireKey)
         }
     }
 
@@ -122,54 +132,64 @@ class ScanManager @Inject constructor(
     }
 
     /**
-     * Öffnet einen gespeicherten Scan und lädt seine Informationen frisch nach.
-     * Schlägt die Aktualisierung fehl (offline/Rate-Limit), wird der gespeicherte
-     * Bericht angezeigt. Kein Foreground-Service – das ist eine schnelle In-App-Abfrage.
+     * Opens a saved scan directly from local history with zero API calls so quota is preserved.
      */
     fun openSaved(saved: SavedScan) {
         if (job?.isActive == true) return
         currentLabel = saved.label
-        job = scope.launch {
-            _state.value = ScanState.Running(ScanPhase.FETCHING, null, System.currentTimeMillis(), saved.label)
-            val key = prefs.apiKeyFlow.first()?.takeIf { it.isNotBlank() }
-            val fresh = if (key.isNullOrBlank()) null
-            else repository.getReport(key, saved.id, saved.isUrl).getOrNull()
+        _state.value = ScanState.Success(saved.report, saved.label)
+    }
 
-            if (fresh != null && fresh.data.attributes.lastAnalysisResults.isNotEmpty()) {
-                runCatching { savedScansRepository.upsert(saved.copy(report = fresh)) }
-                _state.value = ScanState.Success(fresh, saved.label)
-            } else {
-                _state.value = ScanState.Success(saved.report, saved.label)
-            }
+    /**
+     * Explicitly refreshes an existing report from VirusTotal (including Relations and Behavior)
+     * when the user manually requests a fresh lookup.
+     */
+    fun refreshReport(report: FileReportResponse, label: String) {
+        val isUrl = report.data.type == "url" || report.data.attributes.url != null
+        val display = label.ifBlank {
+            report.data.attributes.meaningfulName
+                ?: report.data.attributes.url
+                ?: report.data.id
+        }
+        start(display) { onProgress, requireKey ->
+            val key = requireKey()
+            onProgress(ScanPhase.FETCHING, null)
+            repository.getReport(key, report.data.id, isUrl)
+                .map { ScanOutcome(it, fromCache = false) }
         }
     }
 
     /**
-     * Erst den Hash nachschlagen, dann entscheiden:
+     * Erst den lokalen SavedScans-Cache prüfen, dann den Hash nachschlagen:
      *
-     * - Bericht mit Engine-Ergebnissen vorhanden → anzeigen, die Datei bleibt auf dem Gerät.
+     * - Bereits gespeicherter Bericht mit gleichem SHA-256 → sofort anzeigen (0 API-Anfragen).
+     * - Bericht bei VirusTotal vorhanden → anzeigen, die Datei bleibt auf dem Gerät.
      * - Verifizierte 404-Antwort → VirusTotal kennt die Datei nicht. Erst **nachfragen**,
      *   dann hochladen.
-     * - Jeder andere Fehlschlag (Rate-Limit, ungültiger Schlüssel, Serverfehler, kein Netz)
-     *   → Fehler melden. Es wird nichts hochgeladen.
      */
     private suspend fun analyzeFile(
-        key: String,
         file: File,
         subject: UploadSubject,
         onProgress: ProgressCallback,
-        deleteAfter: Boolean
-    ): Result<FileReportResponse> {
+        deleteAfter: Boolean,
+        requireKey: suspend () -> String
+    ): Result<ScanOutcome> {
         return try {
             onProgress(ScanPhase.CHECKING, null)
             val hash = hashFileUseCase(file)
+            val cached = runCatching { savedScansRepository.findById(hash) }.getOrNull()
+            if (cached != null && !cached.isUrl && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+                return Result.success(ScanOutcome(cached.report, fromCache = true))
+            }
+
+            val key = requireKey()
             val lookup = repository.getFileReport(key, hash)
             val known = lookup.getOrNull()
             val error = lookup.exceptionOrNull()
             when {
                 // Bekannte Datei mit Ergebnissen: nichts verlässt das Gerät.
                 known != null && known.data.attributes.lastAnalysisResults.isNotEmpty() ->
-                    Result.success(known)
+                    Result.success(ScanOutcome(known, fromCache = false))
 
                 // Fehlschlag, der *kein* verifiziertes "unbekannt" ist: niemals hochladen.
                 error != null && !UploadGate.isVerifiedUnknown(error) ->
@@ -187,6 +207,7 @@ class ScanManager @Inject constructor(
                         Result.failure(UploadDeclinedException())
                     } else {
                         repository.uploadFile(key, file, knownHash = hash, onProgress = onProgress)
+                            .map { ScanOutcome(it, fromCache = false) }
                     }
                 }
             }
@@ -232,27 +253,51 @@ class ScanManager @Inject constructor(
 
     private fun start(
         label: String,
-        block: suspend (key: String, onProgress: ProgressCallback) -> Result<FileReportResponse>
+        block: suspend (onProgress: ProgressCallback, requireKey: suspend () -> String) -> Result<ScanOutcome>
     ) {
         if (job?.isActive == true) return // immer nur ein Scan gleichzeitig
         currentLabel = label
         job = scope.launch {
-            val key = prefs.apiKeyFlow.first()?.takeIf { it.isNotBlank() }
-            if (key.isNullOrBlank()) {
-                _state.value = ScanState.Error("Your API key is missing or invalid.", label)
-                return@launch
-            }
             _state.value = ScanState.Running(ScanPhase.CHECKING, null, System.currentTimeMillis(), label)
-            startService()
+            var resolvedKey: String? = null
+            val requireKey: suspend () -> String = {
+                resolvedKey ?: run {
+                    val key = prefs.apiKeyFlow.first()?.takeIf { it.isNotBlank() }
+                        ?: throw MissingApiKeyException()
+                    resolvedKey = key
+                    startService()
+                    key
+                }
+            }
 
             val onProgress: ProgressCallback = { phase, progress ->
                 val started = (_state.value as? ScanState.Running)?.startedAt ?: System.currentTimeMillis()
                 _state.value = ScanState.Running(phase, progress, started, label)
             }
 
-            val result = runCatching { block(key, onProgress) }.getOrElse { Result.failure(it) }
+            val result = runCatching { block(onProgress, requireKey) }.getOrElse { Result.failure(it) }
             _state.value = result.fold(
-                onSuccess = { ScanState.Success(it, label) },
+                onSuccess = { outcome ->
+                    if (outcome.fromCache) {
+                        ScanState.Success(outcome.report, label)
+                    } else {
+                        val key = resolvedKey
+                        val enriched = if (!key.isNullOrBlank()) {
+                            onProgress(ScanPhase.FETCHING, null)
+                            runCatching { repository.enrichReport(key, outcome.report) }.getOrDefault(outcome.report)
+                        } else {
+                            outcome.report
+                        }
+                        if (enriched.data.attributes.lastAnalysisResults.isNotEmpty() ||
+                            enriched.data.attributes.lastAnalysisStats.total > 0
+                        ) {
+                            runCatching {
+                                savedScansRepository.upsert(savedScanFrom(enriched, labelOverride = label))
+                            }
+                        }
+                        ScanState.Success(enriched, label)
+                    }
+                },
                 onFailure = {
                     // Eine abgelehnte Upload-Rückfrage ist kein Fehler, sondern ein Abbruch.
                     if (it is UploadDeclinedException) ScanState.Idle
@@ -265,6 +310,27 @@ class ScanManager @Inject constructor(
             )
         }
     }
+
+    private fun normalizeUrl(url: String): String {
+        val trimmed = url.trim()
+        return if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
+
+    private fun vtUrlId(url: String): String =
+        Base64.encodeToString(
+            url.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
+
+    private data class ScanOutcome(val report: FileReportResponse, val fromCache: Boolean)
+
+    private class MissingApiKeyException : Exception("Your API key is missing or invalid.")
 
     /** Ergebnis als gesehen markieren (nur wenn gerade kein Scan läuft). */
     fun acknowledge() {

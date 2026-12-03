@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Patterns
@@ -15,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.quantum_prof.vtscansuite.scan.ScanNotifications
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +55,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
 
     private var pendingExportMarkdown: String? = null
+    private var shareNonce by mutableIntStateOf(0)
 
     private val exportMarkdownLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
@@ -110,11 +114,18 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Lokaler State zur Steuerung der Bildschirmnavigation
-                    var showIntro by rememberSaveable { mutableStateOf(true) }
+                    var showIntro by rememberSaveable { mutableStateOf(shareNonce == 0) }
                     var activeReport by remember { mutableStateOf<FileReportResponse?>(null) }
                     var activeLabel by remember { mutableStateOf("") }
                     var lastReport by remember { mutableStateOf<FileReportResponse?>(null) }
                     var lastReportLabel by remember { mutableStateOf("") }
+
+                    LaunchedEffect(shareNonce) {
+                        if (shareNonce > 0) {
+                            showIntro = false
+                            activeReport = null
+                        }
+                    }
 
                     val report = activeReport
                     val topScreen: TopScreen = when {
@@ -144,7 +155,11 @@ class MainActivity : ComponentActivity() {
                                     activeReport = null
                                     viewModel.resetState() // Setzt Dashboard zurück auf Idle
                                 },
-                                showHelp = showHelp
+                                showHelp = showHelp,
+                                onRefreshClick = {
+                                    activeReport = null
+                                    viewModel.refreshReport(screen.report, screen.label)
+                                }
                             )
                             TopScreen.Dashboard -> DashboardScreen(
                                 state = uiState,
@@ -162,6 +177,7 @@ class MainActivity : ComponentActivity() {
                                 onSaveApiKey = { newKey -> viewModel.saveApiKey(newKey) },
                                 onOpenSavedScan = { saved -> viewModel.openSavedScan(saved) },
                                 onDeleteSavedScan = { saved -> viewModel.deleteSavedScan(saved) },
+                                onClearSavedScans = { viewModel.clearSavedScans() },
                                 onNavigateToResults = { r, label ->
                                     activeReport = r
                                     activeLabel = label
@@ -281,10 +297,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (!sharedText.isNullOrBlank() && Patterns.WEB_URL.matcher(sharedText).matches()) {
-                viewModel.scanUrl(sharedText)
+        if (intent?.action != Intent.ACTION_SEND) return
+
+        val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (streamUri != null) {
+            viewModel.scanUri(streamUri)
+            shareNonce++
+            return
+        }
+
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        if (!sharedText.isNullOrBlank()) {
+            val trimmed = sharedText.trim()
+            val matcher = Patterns.WEB_URL.matcher(trimmed)
+            val url = when {
+                matcher.matches() -> trimmed
+                matcher.find() -> matcher.group()
+                else -> null
+            }
+            if (!url.isNullOrBlank()) {
+                viewModel.scanUrl(url)
+                shareNonce++
             }
         }
     }

@@ -261,9 +261,18 @@ class DashboardViewModel @Inject constructor(
     /** Öffnet einen gespeicherten Scan erneut – die Daten werden dabei automatisch aktualisiert. */
     fun openSavedScan(saved: SavedScan) = scanManager.openSaved(saved)
 
+    fun refreshReport(report: FileReportResponse, label: String) =
+        scanManager.refreshReport(report, label)
+
     fun deleteSavedScan(saved: SavedScan) {
         viewModelScope.launch(Dispatchers.IO) {
             savedScansRepository.remove(saved.id)
+        }
+    }
+
+    fun clearSavedScans() {
+        viewModelScope.launch(Dispatchers.IO) {
+            savedScansRepository.clearAll()
         }
     }
 

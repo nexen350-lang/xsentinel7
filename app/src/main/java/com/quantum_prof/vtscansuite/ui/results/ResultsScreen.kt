@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
@@ -124,6 +125,7 @@ import com.quantum_prof.vtscansuite.ui.util.formatFileSize
 import com.quantum_prof.vtscansuite.ui.util.triggerHaptic
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -180,6 +182,9 @@ private object Help {
         "• Detections — engines that flagged this item as malicious or suspicious (with the threat name they used).\n" +
         "• The rest reported no threat, or could not scan this file type."
     const val ADDITIONAL = "Every other field VirusTotal returned for this item that doesn't have a dedicated section above — shown exactly as the API delivered it, so nothing is hidden (e.g. packers, Sigma/IDS results, format-specific metadata, capabilities…)."
+    const val BEHAVIOR = "Dynamic behavior observed when running the file inside VirusTotal sandboxes: spawned processes, file system changes, registry edits, mutexes, and MITRE ATT&CK techniques."
+    const val NETWORK = "Network activity observed during sandbox execution or analysis: DNS lookups, HTTP requests, IP traffic, TLS/JA3 fingerprints, and contacted endpoints."
+    const val RELATIONS = "Related domains, IP addresses, URLs, parent/dropped/bundled files linked to this item in VirusTotal."
 }
 
 /**
@@ -246,7 +251,8 @@ fun ResultsScreen(
     isSaved: Boolean,
     onToggleSave: () -> Unit,
     onBackClick: () -> Unit,
-    showHelp: Boolean = true
+    showHelp: Boolean = true,
+    onRefreshClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -309,6 +315,14 @@ fun ResultsScreen(
                     }
                 },
                 actions = {
+                    if (onRefreshClick != null) {
+                        IconButton(onClick = {
+                            triggerHaptic(view, HapticType.CLICK)
+                            onRefreshClick()
+                        }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh from VirusTotal")
+                        }
+                    }
                     IconButton(onClick = {
                         triggerHaptic(view, if (isSaved) HapticType.CLICK else HapticType.SUCCESS)
                         onToggleSave()
@@ -368,11 +382,27 @@ fun ResultsScreen(
                     }
 
                     attr.androguard?.let { ag ->
-                        item { AndroidCard(ag) }
+                        val rawAndroguard = report.data.attributesRaw["androguard"] as? JsonObject
+                        item { AndroidCard(ag, rawAndroguard) }
                     }
 
                     if (attr.sandboxVerdicts.isNotEmpty()) {
                         item { SandboxCard(attr) }
+                    }
+
+                    val behaviourSummary = report.data.behaviourSummary
+                    if (behaviourSummary != null && behaviourSummary.isNotEmpty()) {
+                        item { BehaviorAnalysisCard(behaviourSummary) }
+                        if (hasNetworkTelemetry(behaviourSummary, report.data.relationships)) {
+                            item { NetworkAnalysisCard(behaviourSummary, report.data.relationships) }
+                        }
+                    } else if (hasNetworkTelemetry(null, report.data.relationships)) {
+                        item { NetworkAnalysisCard(null, report.data.relationships) }
+                    }
+
+                    val relationships = report.data.relationships
+                    if (relationships != null && hasAnyRelations(relationships)) {
+                        item { RelationsCard(relationships) }
                     }
 
                     if (attr.crowdsourcedYaraResults.isNotEmpty()) {
@@ -932,9 +962,24 @@ private fun VoteChip(icon: ImageVector, count: Int, label: String, accent: Color
 // ============================================================================
 //  ANDROID / APK
 // ============================================================================
+private val HANDLED_ANDROGUARD_KEYS = setOf(
+    "Package", "main_activity", "internal_version", "MinSdkVersion", "TargetSdkVersion",
+    "Activities", "Services", "Receivers", "Providers", "Libraries",
+    "Permissions", "RiskIndicator", "certificate"
+)
+
 @Composable
-private fun AndroidCard(ag: AndroguardInfo) {
+private fun AndroidCard(ag: AndroguardInfo, rawAndroguard: JsonObject? = null) {
     val permissionKeys = remember(ag) { ag.permissions?.keys?.sorted() ?: emptyList() }
+    val sensitiveCount = remember(ag, permissionKeys) {
+        permissionKeys.count { perm -> isSensitiveAndroidPermission(perm, ag.permissions?.get(perm)) }
+    }
+    val extraAndroguard = remember(rawAndroguard) {
+        rawAndroguard?.filterKeys { it !in HANDLED_ANDROGUARD_KEYS }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::JsonObject)
+    }
+
     SectionCard(
         title = "Android app analysis",
         subtitle = "Androguard",
@@ -951,16 +996,33 @@ private fun AndroidCard(ag: AndroguardInfo) {
 
     Spacer(Modifier.height(16.dp))
 
-    if (permissionKeys.isNotEmpty()) {
+    ag.riskIndicator?.takeIf { it.isNotEmpty() }?.let { risk ->
         ExpandableCard(
-            title = "Permissions",
+            title = "Android risk indicators",
+            icon = Icons.Default.Warning,
+            accent = MaterialTheme.expressive.danger,
+            badge = "${risk.size}"
+        ) {
+            JsonDetailList(risk)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+
+    if (permissionKeys.isNotEmpty()) {
+        val badgeText = if (sensitiveCount > 0) {
+            "$sensitiveCount sensitive / ${permissionKeys.size}"
+        } else {
+            "${permissionKeys.size}"
+        }
+        ExpandableCard(
+            title = "Permission analysis",
             icon = Icons.Default.Key,
             accent = MaterialTheme.expressive.warning,
-            badge = "${permissionKeys.size}",
+            badge = badgeText,
             help = Help.PERMISSIONS
         ) {
             permissionKeys.forEach { perm ->
-                PermissionRow(perm)
+                PermissionRow(perm, ag.permissions?.get(perm))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -976,16 +1038,44 @@ private fun AndroidCard(ag: AndroguardInfo) {
         ExpandableCard(title = "Certificate", icon = Icons.Default.Verified, accent = MaterialTheme.colorScheme.tertiary) {
             JsonDetailList(cert)
         }
+        Spacer(Modifier.height(16.dp))
+    }
+
+    extraAndroguard?.let { extra ->
+        ExpandableCard(
+            title = "More Androguard details",
+            icon = Icons.Default.DataObject,
+            accent = MaterialTheme.colorScheme.secondary,
+            badge = "${extra.size}"
+        ) {
+            JsonDetailList(extra)
+        }
     }
 }
 
+private fun isSensitiveAndroidPermission(perm: String, meta: JsonElement?): Boolean {
+    val obj = meta as? JsonObject
+    val permType = obj?.get("permission_type")?.asDisplayString() ?: ""
+    val status = obj?.get("status")?.asDisplayString() ?: ""
+    if (permType.contains("dangerous", true) || status.contains("dangerous", true)) {
+        return true
+    }
+    return perm.contains("SMS", true) || perm.contains("CALL", true) ||
+        perm.contains("LOCATION", true) || perm.contains("CONTACTS", true) ||
+        perm.contains("CAMERA", true) || perm.contains("RECORD_AUDIO", true) ||
+        perm.contains("READ_PHONE", true) || perm.contains("STORAGE", true) ||
+        perm.contains("INSTALL_PACKAGES", true) || perm.contains("SYSTEM_ALERT_WINDOW", true) ||
+        perm.contains("ACCESSIBILITY", true) || perm.contains("QUERY_ALL_PACKAGES", true) ||
+        perm.contains("BOOT_COMPLETED", true) || perm.contains("PACKAGE_USAGE_STATS", true)
+}
+
 @Composable
-private fun PermissionRow(perm: String) {
+private fun PermissionRow(perm: String, meta: JsonElement? = null) {
     val short = perm.substringAfterLast('.')
-    val dangerous = perm.contains("SMS", true) || perm.contains("CALL", true) ||
-            perm.contains("LOCATION", true) || perm.contains("CONTACTS", true) ||
-            perm.contains("CAMERA", true) || perm.contains("RECORD_AUDIO", true) ||
-            perm.contains("READ_PHONE", true) || perm.contains("STORAGE", true)
+    val metaObj = meta as? JsonObject
+    val permType = metaObj?.get("permission_type")?.asDisplayString()?.takeIf { it.isNotBlank() }
+    val shortDesc = metaObj?.get("short_description")?.asDisplayString()?.takeIf { it.isNotBlank() }
+    val dangerous = isSensitiveAndroidPermission(perm, meta)
     val accent = if (dangerous) MaterialTheme.expressive.danger else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(
@@ -993,8 +1083,12 @@ private fun PermissionRow(perm: String) {
             contentDescription = null, tint = accent, modifier = Modifier.size(16.dp)
         )
         Column {
-            Text(short, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            val titleText = if (permType != null) "$short ($permType)" else short
+            Text(titleText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(perm, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            shortDesc?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1048,6 +1142,144 @@ private fun SandboxCard(attr: ReportAttributes) {
                         Text("Classification: ${v.malwareClassification.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+        }
+    }
+}
+
+// ============================================================================
+//  BEHAVIOR, NETWORK & RELATIONS
+// ============================================================================
+private val NETWORK_BEHAVIOR_KEYS = setOf(
+    "dns_lookups", "http_conversations", "ip_traffic",
+    "tls", "ja3_digests", "memory_pattern_urls", "memory_pattern_domains"
+)
+
+private val NETWORK_RELATION_KEYS = setOf(
+    "contacted_domains", "contacted_ips", "contacted_urls"
+)
+
+private fun hasNetworkTelemetry(behaviour: JsonObject?, relationships: JsonObject?): Boolean {
+    val hasBehaviourNet = behaviour?.entries?.any { (k, v) ->
+        k in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v)
+    } == true
+    val hasRelNet = relationships?.entries?.any { (k, v) ->
+        k in NETWORK_RELATION_KEYS && relationItems(v).isNotEmpty()
+    } == true
+    return hasBehaviourNet || hasRelNet
+}
+
+private fun hasAnyRelations(relationships: JsonObject): Boolean =
+    relationships.entries.any { (_, v) -> relationItems(v).isNotEmpty() }
+
+private fun isJsonElementEmpty(el: JsonElement): Boolean = when (el) {
+    is JsonNull -> true
+    is JsonArray -> el.isEmpty()
+    is JsonObject -> el.isEmpty()
+    is JsonPrimitive -> el.content.isBlank()
+}
+
+private fun relationItems(relElement: JsonElement): List<String> {
+    val obj = relElement as? JsonObject ?: return emptyList()
+    val dataEl = obj["data"] ?: return emptyList()
+    return when (dataEl) {
+        is JsonArray -> dataEl.mapNotNull { item ->
+            val itemObj = item as? JsonObject ?: return@mapNotNull null
+            val id = itemObj["id"]?.asDisplayString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val type = itemObj["type"]?.asDisplayString()?.takeIf { it.isNotBlank() }
+            if (type != null) "$id ($type)" else id
+        }
+        is JsonObject -> {
+            val id = dataEl["id"]?.asDisplayString()?.takeIf { it.isNotBlank() }
+            val type = dataEl["type"]?.asDisplayString()?.takeIf { it.isNotBlank() }
+            if (id != null) listOf(if (type != null) "$id ($type)" else id) else emptyList()
+        }
+        else -> emptyList()
+    }
+}
+
+@Composable
+private fun BehaviorAnalysisCard(behaviourSummary: JsonObject) {
+    val nonNetwork = remember(behaviourSummary) {
+        JsonObject(
+            behaviourSummary.filter { (k, v) ->
+                k !in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v)
+            }
+        )
+    }
+    if (nonNetwork.isEmpty()) return
+    ExpandableCard(
+        title = "Behavior analysis",
+        icon = Icons.Default.BugReport,
+        accent = MaterialTheme.colorScheme.secondary,
+        badge = "${nonNetwork.size}",
+        help = Help.BEHAVIOR
+    ) {
+        JsonDetailList(nonNetwork)
+    }
+}
+
+@Composable
+private fun NetworkAnalysisCard(behaviourSummary: JsonObject?, relationships: JsonObject?) {
+    val netBehaviour = remember(behaviourSummary) {
+        behaviourSummary
+            ?.filter { (k, v) -> k in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::JsonObject)
+    }
+    val netRelations = remember(relationships) {
+        relationships
+            ?.filter { (k, v) -> k in NETWORK_RELATION_KEYS && relationItems(v).isNotEmpty() }
+            ?.mapValues { (_, v) -> relationItems(v) }
+            .orEmpty()
+    }
+    val totalGroups = (netBehaviour?.size ?: 0) + netRelations.size
+    if (totalGroups == 0) return
+
+    ExpandableCard(
+        title = "Network analysis",
+        icon = Icons.Default.Language,
+        accent = MaterialTheme.colorScheme.primary,
+        badge = "$totalGroups",
+        help = Help.NETWORK
+    ) {
+        netRelations.forEach { (key, items) ->
+            JsonGroupLabel("${prettifyKey(key)} (${items.size})")
+            items.take(30).forEach { entry ->
+                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            }
+            if (items.size > 30) {
+                KeyValueRow("", "+${items.size - 30} more")
+            }
+        }
+        netBehaviour?.let { JsonDetailList(it) }
+    }
+}
+
+@Composable
+private fun RelationsCard(relationships: JsonObject) {
+    val nonEmpty = remember(relationships) {
+        relationships.entries
+            .mapNotNull { (k, v) ->
+                val items = relationItems(v)
+                if (items.isEmpty()) null else k to items
+            }
+    }
+    if (nonEmpty.isEmpty()) return
+    ExpandableCard(
+        title = "Relations",
+        icon = Icons.Default.Link,
+        accent = MaterialTheme.colorScheme.tertiary,
+        badge = "${nonEmpty.size}",
+        help = Help.RELATIONS
+    ) {
+        nonEmpty.forEach { (key, items) ->
+            JsonGroupLabel("${prettifyKey(key)} (${items.size})")
+            items.take(30).forEach { entry ->
+                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            }
+            if (items.size > 30) {
+                KeyValueRow("", "+${items.size - 30} more")
             }
         }
     }
