@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Patterns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +17,7 @@ import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import com.quantum_prof.vtscansuite.scan.ScanNotifications
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
+import com.quantum_prof.vtscansuite.ui.components.DraggableAiFloatingButton
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardScreen
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardState
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardViewModel
@@ -36,6 +39,7 @@ import com.quantum_prof.vtscansuite.ui.intro.IntroScreen
 import com.quantum_prof.vtscansuite.ui.results.ResultsScreen
 import com.quantum_prof.vtscansuite.ui.theme.VTExpressTheme
 import com.quantum_prof.vtscansuite.ui.theme.fadeThrough
+import com.quantum_prof.vtscansuite.ui.util.ReportMarkdownExporter
 import com.quantum_prof.vtscansuite.ui.util.triggerScanComplete
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -46,6 +50,27 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
+
+    private var pendingExportMarkdown: String? = null
+
+    private val exportMarkdownLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+            val markdown = pendingExportMarkdown
+            pendingExportMarkdown = null
+            if (uri != null && markdown != null) {
+                ReportMarkdownExporter.writeMarkdownToUri(this, uri, markdown)
+                    .onSuccess {
+                        Toast.makeText(this, "Report exported successfully", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { err ->
+                        Toast.makeText(
+                            this,
+                            err.message ?: "Failed to export report",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +97,7 @@ class MainActivity : ComponentActivity() {
                     val showSystemApps by viewModel.showSystemApps.collectAsState()
                     val hideWebApks by viewModel.hideWebApks.collectAsState()
                     val webApkCount by viewModel.webApkCount.collectAsState()
+                    val aiPrompt by viewModel.aiPrompt.collectAsState()
                     val context = LocalContext.current
 
                     // Deutliches Abschluss-Feedback, sobald ein Scan fertig ist (einmalig pro Wechsel)
@@ -87,6 +113,8 @@ class MainActivity : ComponentActivity() {
                     var showIntro by rememberSaveable { mutableStateOf(true) }
                     var activeReport by remember { mutableStateOf<FileReportResponse?>(null) }
                     var activeLabel by remember { mutableStateOf("") }
+                    var lastReport by remember { mutableStateOf<FileReportResponse?>(null) }
+                    var lastReportLabel by remember { mutableStateOf("") }
 
                     val report = activeReport
                     val topScreen: TopScreen = when {
@@ -95,6 +123,7 @@ class MainActivity : ComponentActivity() {
                         else -> TopScreen.Dashboard
                     }
 
+                    Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = topScreen,
                         contentKey = { it.order }, // Übergang nur bei echtem Screen-Wechsel
@@ -136,6 +165,8 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToResults = { r, label ->
                                     activeReport = r
                                     activeLabel = label
+                                    lastReport = r
+                                    lastReportLabel = label
                                 },
                                 onDismissError = { viewModel.resetState() },
                                 showHelp = showHelp,
@@ -152,9 +183,66 @@ class MainActivity : ComponentActivity() {
                                 onCheckAllHashes = { viewModel.checkAllHashes() },
                                 onCancelBulkCheck = { viewModel.cancelBulkCheck() },
                                 onAcknowledgeBulkCheck = { viewModel.acknowledgeBulkCheck() },
-                                onRefreshApps = { viewModel.refreshApps() }
+                                onRefreshApps = { viewModel.refreshApps() },
+                                aiPrompt = aiPrompt,
+                                onSetAiPrompt = { viewModel.setAiPrompt(it) },
+                                onResetAiPrompt = { viewModel.resetAiPrompt() }
                             )
                         }
+                    }
+
+                    val exportTarget = activeReport ?: lastReport
+                    val exportLabel = if (activeReport != null) activeLabel else lastReportLabel
+                    DraggableAiFloatingButton(
+                        hasReport = exportTarget != null,
+                        reportLabel = exportLabel,
+                        onExportReport = {
+                            if (exportTarget == null) {
+                                Toast.makeText(
+                                    context,
+                                    "Open or run a scan first to export a report.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                val md = ReportMarkdownExporter.buildMarkdown(
+                                    report = exportTarget,
+                                    label = exportLabel,
+                                    aiPrompt = aiPrompt
+                                )
+                                pendingExportMarkdown = md
+                                exportMarkdownLauncher.launch(
+                                    ReportMarkdownExporter.suggestedFilename(exportTarget, exportLabel)
+                                )
+                            }
+                        },
+                        onShareReport = {
+                            if (exportTarget == null) {
+                                Toast.makeText(
+                                    context,
+                                    "Open or run a scan first to share a report.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                val md = ReportMarkdownExporter.buildMarkdown(
+                                    report = exportTarget,
+                                    label = exportLabel,
+                                    aiPrompt = aiPrompt
+                                )
+                                ReportMarkdownExporter.shareMarkdownFile(
+                                    context = context,
+                                    report = exportTarget,
+                                    label = exportLabel,
+                                    markdown = md
+                                ).onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        err.message ?: "Failed to share report",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    )
                     }
                 }
             }

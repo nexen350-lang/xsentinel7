@@ -35,6 +35,8 @@ class PrefsRepository @Inject constructor(
 
     private val hideWebApks = booleanPreferencesKey("hide_web_apks")
 
+    private val aiPrompt = stringPreferencesKey("ai_report_prompt")
+
     /**
      * Liefert den API-Key im Klartext (nur im Speicher). Solange [migrateLegacyKey] noch
      * nicht gelaufen ist, wird ersatzweise der alte Klartext-Wert gelesen, damit ein
@@ -121,6 +123,28 @@ class PrefsRepository @Inject constructor(
         }
     }
 
+    /** Custom AI prompt prepended to exported/shared Markdown reports. */
+    val aiPromptFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[aiPrompt]?.takeIf { it.isNotBlank() } ?: DEFAULT_AI_REPORT_PROMPT
+    }
+
+    suspend fun setAiPrompt(prompt: String) {
+        val trimmed = prompt.trim()
+        context.dataStore.edit { preferences ->
+            if (trimmed.isEmpty()) {
+                preferences.remove(aiPrompt)
+            } else {
+                preferences[aiPrompt] = trimmed
+            }
+        }
+    }
+
+    suspend fun resetAiPrompt() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(aiPrompt)
+        }
+    }
+
     /**
      * Überführt einen noch im Klartext gespeicherten Key (Versionen <= 2.2) in die
      * verschlüsselte Form und entfernt das Klartext-Feld. Wird einmalig beim App-Start
@@ -137,5 +161,10 @@ class PrefsRepository @Inject constructor(
             // Klartext verschwindet in jedem Fall – auch wenn kein Keystore verfügbar ist.
             preferences.remove(legacyApiKey)
         }
+    }
+
+    companion object {
+        const val DEFAULT_AI_REPORT_PROMPT =
+            "You are a senior cybersecurity and malware analyst. Carefully review the structured VirusTotal scan report below, explain the findings in clear, simple terms, evaluate whether any detections look like real threats or potential false positives, highlight notable file/URL/Android permission indicators, and give your overall security verdict and practical recommendation. Please write your entire response in Arabic."
     }
 }

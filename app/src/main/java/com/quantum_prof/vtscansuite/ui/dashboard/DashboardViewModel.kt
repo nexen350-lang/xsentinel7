@@ -128,6 +128,14 @@ class DashboardViewModel @Inject constructor(
     val askBeforeUpload: StateFlow<Boolean> = prefsRepository.askBeforeUploadFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
+    /** Editable AI instructions included at the top of exported/shared Markdown reports. */
+    val aiPrompt: StateFlow<String> = prefsRepository.aiPromptFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = PrefsRepository.DEFAULT_AI_REPORT_PROMPT
+        )
+
     init {
         // Ergebnisse zu deinstallierten Apps verwerfen. Bewusst über *alle* Pakete, nicht
         // über die gefilterte Liste: sonst flöge beim Ausblenden von System-Apps deren
@@ -181,6 +189,18 @@ class DashboardViewModel @Inject constructor(
     fun setAskBeforeUpload(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             prefsRepository.setAskBeforeUpload(enabled)
+        }
+    }
+
+    fun setAiPrompt(prompt: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.setAiPrompt(prompt)
+        }
+    }
+
+    fun resetAiPrompt() {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.resetAiPrompt()
         }
     }
 

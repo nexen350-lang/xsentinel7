@@ -1,0 +1,179 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --vt-primary: #4D54D8;
+  --vt-on-primary: #FFFFFF;
+  --vt-primary-container: #E1E0FF;
+  --vt-on-primary-container: #050792;
+
+  --vt-secondary: #00697A;
+  --vt-on-secondary: #FFFFFF;
+  --vt-secondary-container: #A7EDFF;
+  --vt-on-secondary-container: #001F26;
+
+  --vt-tertiary: #9B2F87;
+  --vt-on-tertiary: #FFFFFF;
+  --vt-tertiary-container: #FFD7EE;
+  --vt-on-tertiary-container: #3B0033;
+
+  --vt-error: #BA1A1A;
+  --vt-error-container: #FFDAD6;
+  --vt-on-error-container: #410002;
+
+  --vt-bg: #FBF8FF;
+  --vt-on-bg: #1A1B22;
+  --vt-surface: #FFFFFF;
+  --vt-surface-low: #F5F2FA;
+  --vt-surface-container: #F0EDF7;
+  --vt-surface-high: #EAE7F1;
+  --vt-surface-highest: #E4E1EB;
+  --vt-on-surface: #1A1B22;
+  --vt-on-surface-variant: #46464F;
+  --vt-outline: #777680;
+  --vt-outline-variant: #C7C5D0;
+
+  --vt-safe: #1E7B43;
+  --vt-safe-container: #A6F4C0;
+  --vt-on-safe-container: #00210F;
+
+  --vt-danger: #C0143C;
+  --vt-danger-container: #FFD9DD;
+  --vt-on-danger-container: #40000C;
+
+  --vt-warning: #855300;
+  --vt-warning-container: #FFDDB3;
+  --vt-on-warning-container: #2A1700;
+}
+
+.dark {
+  --vt-primary: #C0C1FF;
+  --vt-on-primary: #13169E;
+  --vt-primary-container: #3338BE;
+  --vt-on-primary-container: #E1E0FF;
+
+  --vt-secondary: #84D2E5;
+  --vt-on-secondary: #003640;
+  --vt-secondary-container: #004E5B;
+  --vt-on-secondary-container: #A7EDFF;
+
+  --vt-tertiary: #FFACE4;
+  --vt-on-tertiary: #5E0052;
+  --vt-tertiary-container: #7C156C;
+  --vt-on-tertiary-container: #FFD7EE;
+
+  --vt-error: #FFB4AB;
+  --vt-error-container: #93000A;
+  --vt-on-error-container: #FFDAD6;
+
+  --vt-bg: #101218;
+  --vt-on-bg: #E4E1E9;
+  --vt-surface: #16181F;
+  --vt-surface-low: #18191F;
+  --vt-surface-container: #1D1F26;
+  --vt-surface-high: #272930;
+  --vt-surface-highest: #32343B;
+  --vt-on-surface: #E4E1E9;
+  --vt-on-surface-variant: #C7C5D0;
+  --vt-outline: #918F9A;
+  --vt-outline-variant: #32343D;
+
+  --vt-safe: #77DD9B;
+  --vt-safe-container: #0C5128;
+  --vt-on-safe-container: #93F8B5;
+
+  --vt-danger: #FFB2BB;
+  --vt-danger-container: #8E1233;
+  --vt-on-danger-container: #FFD9DD;
+
+  --vt-warning: #FFB951;
+  --vt-warning-container: #633F00;
+  --vt-on-warning-container: #FFDDB3;
+}
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--vt-bg);
+    color: var(--vt-on-bg);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--vt-bg);
+    color: var(--vt-on-bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.aurora-bg {
+  background: linear-gradient(135deg, #4D54D8 0%, #9B2F87 55%, #00697A 100%);
+}
+
+.dark .aurora-bg {
+  background: linear-gradient(135deg, #3338BE 0%, #7C156C 55%, #004E5B 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes radarExpand {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes indeterminateSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.animate-radar-1 {
+  animation: radarExpand 3.2s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+.animate-radar-2 {
+  animation: radarExpand 3.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.05s infinite;
+}
+.animate-radar-3 {
+  animation: radarExpand 3.2s cubic-bezier(0.2, 0.7, 0.2, 1) 2.1s infinite;
+}
+.animate-spin-slow {
+  animation: spinSlow 22s linear infinite;
+}
+.animate-indeterminate {
+  animation: indeterminateSlide 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-radar-1,
+  .animate-radar-2,
+  .animate-radar-3,
+  .animate-spin-slow,
+  .animate-indeterminate {
+    animation: none !important;
+  }
+}

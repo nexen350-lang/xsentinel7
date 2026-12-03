@@ -206,7 +206,10 @@ fun DashboardScreen(
     onCheckAllHashes: () -> Unit = {},
     onCancelBulkCheck: () -> Unit = {},
     onAcknowledgeBulkCheck: () -> Unit = {},
-    onRefreshApps: () -> Unit = {}
+    onRefreshApps: () -> Unit = {},
+    aiPrompt: String = "",
+    onSetAiPrompt: (String) -> Unit = {},
+    onResetAiPrompt: () -> Unit = {}
 ) {
     val view = LocalView.current
     var currentScreen by remember { mutableStateOf(DashboardSubScreen.Home) }
@@ -378,7 +381,10 @@ fun DashboardScreen(
                         onSetAskBeforeUpload = onSetAskBeforeUpload,
                         hideWebApks = hideWebApks,
                         onSetHideWebApks = onSetHideWebApks,
-                        webApkCount = webApkCount
+                        webApkCount = webApkCount,
+                        aiPrompt = aiPrompt,
+                        onSetAiPrompt = onSetAiPrompt,
+                        onResetAiPrompt = onResetAiPrompt
                     )
                 }
             }
@@ -2290,12 +2296,19 @@ fun SettingsScreen(
     onSetAskBeforeUpload: (Boolean) -> Unit = {},
     hideWebApks: Boolean = true,
     onSetHideWebApks: (Boolean) -> Unit = {},
-    webApkCount: Int = 0
+    webApkCount: Int = 0,
+    aiPrompt: String = "",
+    onSetAiPrompt: (String) -> Unit = {},
+    onResetAiPrompt: () -> Unit = {}
 ) {
     val view = LocalView.current
     val context = LocalContext.current
     var keyInput by remember { mutableStateOf("") }
     var keyVisible by remember { mutableStateOf(false) }
+    var promptDraft by remember { mutableStateOf(aiPrompt) }
+    LaunchedEffect(aiPrompt) {
+        promptDraft = aiPrompt
+    }
 
     val scrollState = rememberScrollState()
 
@@ -2515,6 +2528,69 @@ fun SettingsScreen(
                         onSetHideWebApks(it)
                     }
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // AI Report Prompt (included at the top of exported/shared Markdown reports)
+        Text(
+            "AI report prompt",
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    "Instructions added at the top of exported or shared .md reports so an AI assistant explains the scan result and gives its assessment.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = promptDraft,
+                    onValueChange = { promptDraft = it },
+                    label = { Text("Prompt for AI") },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            triggerHaptic(view, HapticType.CLICK)
+                            onResetAiPrompt()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Reset default")
+                    }
+                    Button(
+                        onClick = {
+                            triggerHaptic(view, HapticType.SUCCESS)
+                            onSetAiPrompt(promptDraft)
+                        },
+                        enabled = promptDraft.isNotBlank() && promptDraft.trim() != aiPrompt.trim(),
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save prompt", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 

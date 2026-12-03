@@ -44,3 +44,8 @@ output.json
 *.swp
 
 *.claude
+
+# Web preview build artifacts (local only)
+node_modules/
+dist/
+
