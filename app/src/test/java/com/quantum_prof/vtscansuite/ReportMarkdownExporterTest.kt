@@ -89,11 +89,33 @@ class ReportMarkdownExporterTest {
                       "malware_names": ["Trojan.AndroidOS"]
                     }
                   },
+                  "crowdsourced_ai_results": [
+                    {
+                      "category": "code_insight",
+                      "source": "VirusTotal Code Insight",
+                      "analysis": "Reads contacts and exfiltrates device data."
+                    }
+                  ],
                   "popular_threat_classification": {
                     "suggested_threat_label": "trojan.androidos/sample"
                   },
                   "androguard": {
                     "Package": "com.example.sample",
+                    "certificate": {
+                      "Subject": {
+                        "CN": "Sample Dev",
+                        "O": "Example Org",
+                        "C": "US"
+                      },
+                      "Issuer": {
+                        "CN": "Sample CA",
+                        "O": "Example CA",
+                        "C": "US"
+                      },
+                      "validfrom": "2024-01-01 00:00:00",
+                      "validto": "2049-01-01 00:00:00",
+                      "thumbprint": "aabbccddeeff00112233445566778899aabbccdd"
+                    },
                     "RiskIndicator": {
                       "APK": { "DEX_CODE": 2 }
                     },
@@ -142,10 +164,20 @@ class ReportMarkdownExporterTest {
                   }
                 },
                 "behaviour_summary": {
+                  "verdicts": ["MALICIOUS"],
                   "processes_created": ["/system/bin/sh -c id"],
                   "files_written": ["/data/local/tmp/payload.bin"],
                   "mitre_attack_techniques": [
-                    { "id": "T1412", "name": "Capture SMS Messages" }
+                    {
+                      "id": "T1406",
+                      "severity": "IMPACT_SEVERITY_INFO",
+                      "signature_description": "Uses obfuscated strings in DEX",
+                      "refs": [{ "ref": "INTERNAL_REF", "value": "should_hide" }],
+                      "signature_matches": [{ "match_data": "hidden_match" }]
+                    }
+                  ],
+                  "signature_matches": [
+                    { "id": "sig_1", "description": "internal signature match" }
                   ],
                   "dns_lookups": [
                     { "hostname": "evil.example.com", "resolved_ips": ["198.51.100.7"] }
@@ -168,6 +200,11 @@ class ReportMarkdownExporterTest {
 
         assertTrue(md.indexOf(prompt) < md.indexOf("# VirusTotal Scan Report"))
 
+        // Consistent Analyzed Engines = malicious(1) + suspicious(0) + harmless(0) + undetected(2) + unsupported(1) + timeout(1) = 5
+        assertTrue(md.contains("- **Analyzed Engines:** 5"))
+        assertTrue(md.contains("- **Unsupported:** 1"))
+        assertTrue(md.contains("- **Timeout:** 1"))
+
         // 1. Bundle Info grouping
         assertTrue(md.contains("### Bundle Info"))
         assertTrue(md.contains("**Eml:** 95 files"))
@@ -187,7 +224,7 @@ class ReportMarkdownExporterTest {
         assertFalse(md.contains(Regex("""\d{2}\.\d{2}\.\d{4}""")))
         assertTrue(md.contains("2025-05-01 14:30"))
 
-        // 4. Key Findings + deduplicated Android section + Permission Analysis + collapsed unknown ref
+        // 4. Key Findings + Code Insights + APK Certificate + Permissions (Dangerous & Normal)
         val verdictIdx = md.indexOf("## Overall Verdict & Detection Breakdown")
         val keyFindingsIdx = md.indexOf("## Key Findings")
         val threatIdx = md.indexOf("## Threat Classification")
@@ -196,15 +233,35 @@ class ReportMarkdownExporterTest {
         assertTrue(md.contains("SYSTEM_ALERT_WINDOW"))
         assertTrue(md.contains("READ_CONTACTS"))
 
+        assertTrue(md.contains("## Code Insights"))
+        assertTrue(md.contains("Reads contacts and exfiltrates device data."))
+
         assertTrue(md.contains("## Android Analysis (Androguard)"))
         assertFalse(md.contains("Permission details"))
-        assertTrue(md.contains("## Permission Analysis"))
-        assertTrue(md.contains("### High-Risk / Sensitive Permissions (2)"))
+        assertTrue(md.contains("### APK Certificate"))
+        assertTrue(md.contains("- **Subject:** CN=Sample Dev, O=Example Org, C=US"))
+        assertTrue(md.contains("- **Issuer:** CN=Sample CA, O=Example CA, C=US"))
+        assertTrue(md.contains("- **Valid From:** 2024-01-01 00:00"))
+        assertTrue(md.contains("- **Valid To:** 2049-01-01 00:00"))
+        assertTrue(md.contains("- **SHA-1 Thumbprint:** `aabbccddeeff00112233445566778899aabbccdd`"))
+
+        assertTrue(md.contains("## Permissions"))
+        assertTrue(md.contains("### Dangerous (3)") || md.contains("### Dangerous (2)"))
+        assertTrue(md.contains("### Normal (3)"))
         assertTrue(md.contains("Unknown Android-reference permissions (2)"))
         assertTrue(md.contains("`com.example.CUSTOM_ONE`, `com.example.CUSTOM_TWO`"))
         assertFalse(md.contains("Unknown permission from android reference"))
 
-        // 5. Security Engine Results lists
+        // 5. Behavior Analysis: Sandbox Verdicts & MITRE ATT&CK without Refs / signature_matches
+        assertTrue(md.contains("### Sandbox Verdicts"))
+        assertTrue(md.contains("- **Zenbox:** **MALICIOUS**"))
+        assertTrue(md.contains("### MITRE ATT&CK Techniques (1)"))
+        assertTrue(md.contains("- **T1406** [INFO] — Uses obfuscated strings in DEX"))
+        assertFalse(md.contains("INTERNAL_REF"))
+        assertFalse(md.contains("hidden_match"))
+        assertFalse(md.contains("signature_matches", ignoreCase = true))
+
+        // 6. Security Engine Results lists
         assertTrue(md.contains("Avast"))
         assertTrue(md.contains("Android:Evo-gen [Trj]"))
         assertTrue(md.contains("Summary of Remaining Engines (4)"))
@@ -213,5 +270,55 @@ class ReportMarkdownExporterTest {
         assertTrue(md.contains("**Undetected Engines:** BitDefender, ESET-NOD32"))
         assertFalse(md.contains("| BitDefender |"))
         assertTrue(ReportMarkdownExporter.suggestedFilename(roundTrip, "Sample App").startsWith("sentinel-report-"))
+    }
+
+    @Test
+    fun fileWithoutSandboxWritesNotExecutedFallbackAndCleanBehaviourVerdictNormalized() {
+        val rawNoSandbox = """
+            {
+              "data": {
+                "id": "cafebabe0001",
+                "type": "file",
+                "attributes": {
+                  "meaningful_name": "clean.bin",
+                  "last_analysis_stats": {
+                    "malicious": 0,
+                    "suspicious": 0,
+                    "harmless": 5,
+                    "undetected": 60,
+                    "type-unsupported": 3,
+                    "timeout": 2
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val report = json.decodeFromString<FileReportResponse>(rawNoSandbox)
+        val md = ReportMarkdownExporter.buildMarkdown(report, "clean.bin", "")
+        assertTrue(md.contains("- **Analyzed Engines:** 70"))
+        assertTrue(md.contains("## Behavior Analysis"))
+        assertTrue(md.contains("### Sandbox Verdicts"))
+        assertTrue(md.contains("Not executed in sandbox"))
+
+        val rawCleanSummary = """
+            {
+              "data": {
+                "id": "cafebabe0002",
+                "type": "file",
+                "attributes": {
+                  "meaningful_name": "app.apk",
+                  "last_analysis_stats": { "malicious": 0, "undetected": 50 }
+                },
+                "behaviour_summary": {
+                  "verdicts": ["harmless"]
+                }
+              }
+            }
+        """.trimIndent()
+        val cleanReport = json.decodeFromString<FileReportResponse>(rawCleanSummary)
+        val cleanMd = ReportMarkdownExporter.buildMarkdown(cleanReport, "app.apk", "")
+        assertTrue(cleanMd.contains("- **Verdict:** **CLEAN**"))
+        assertFalse(cleanMd.contains("Not executed in sandbox"))
     }
 }

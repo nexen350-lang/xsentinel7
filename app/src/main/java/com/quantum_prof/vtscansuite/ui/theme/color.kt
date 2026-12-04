@@ -29,3 +29,15 @@ val TintGreen = Color(0xFF0F2A18)
 val TintOrange = Color(0xFF3A2606)
 val TintBlue = Color(0xFF0A2440)
 val TintPurple = Color(0xFF2A1538)
+
+// Apple-style frosted glass tokens over pure #000000 AMOLED
+val GlassSurfaceTop = Color(0xBD2A2A2E)
+val GlassSurfaceBottom = Color(0xAD151517)
+val GlassSurfaceOpaqueTop = Color(0xF2242428)
+val GlassSurfaceOpaqueBottom = Color(0xEE161618)
+val GlassSurfaceHighTop = Color(0xCC3A3A3F)
+val GlassSurfaceHighBottom = Color(0xB8262629)
+val GlassBorderTop = Color(0x36FFFFFF)
+val GlassBorderBottom = Color(0x0DFFFFFF)
+val GlassBorderSubtle = Color(0x1FFFFFFF)
+

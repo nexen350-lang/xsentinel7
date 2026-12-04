@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -95,7 +94,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -149,7 +147,11 @@ import com.quantum_prof.vtscansuite.scan.StopReason
 import com.quantum_prof.vtscansuite.ui.components.ExpressiveProgressBar
 import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
+import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
+import com.quantum_prof.vtscansuite.ui.components.FrostedGlassOpaqueFillBrush
 import com.quantum_prof.vtscansuite.ui.components.Pill
+import com.quantum_prof.vtscansuite.ui.components.frostedGlass
+import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
 import com.quantum_prof.vtscansuite.ui.dashboard.components.ClipboardBanner
 import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
 import com.quantum_prof.vtscansuite.ui.theme.AmoledChevron
@@ -162,6 +164,7 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
@@ -610,17 +613,21 @@ private fun FloatingBottomNavBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.height(58.dp),
+        modifier = modifier
+            .height(70.dp)
+            .frostedGlass(
+                shape = RoundedCornerShape(50),
+                fillBrush = FrostedGlassOpaqueFillBrush
+            ),
         shape = RoundedCornerShape(50),
-        color = AmoledSurface,
-        border = BorderStroke(0.5.dp, AmoledDivider),
+        color = Color.Transparent,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             NavCapsuleTab(
                 label = "Scan",
@@ -653,38 +660,46 @@ private fun NavCapsuleTab(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val scale = pressScaleState(interaction, scaleDown = 0.95f)
-    val bg = if (selected) AmoledSurfaceHigh else Color.Transparent
     val tint = if (selected) AppleBlue else AmoledTextSecondary
+    val tabShape = RoundedCornerShape(50)
 
     Box(
         modifier = Modifier
             .fillMaxHeight()
             .scaleOnPress(scale)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
+            .clip(tabShape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(FrostedGlassHighFillBrush, tabShape)
+                        .border(0.6.dp, GlassBorderSubtle, tabShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = if (selected) 16.dp else 18.dp),
+            .padding(horizontal = if (selected) 20.dp else 22.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(24.dp)
             )
             if (selected) {
                 Text(
                     text = label,
                     color = AppleBlue,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
@@ -711,10 +726,13 @@ private fun ScanningOverlay(
         Card(
             modifier = Modifier
                 .padding(28.dp)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .frostedGlass(
+                    shape = VetoShapes.HeroCard,
+                    fillBrush = FrostedGlassOpaqueFillBrush
+                ),
             shape = VetoShapes.HeroCard,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface),
-            border = BorderStroke(0.5.dp, AmoledDivider)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Column(
                 modifier = Modifier.padding(28.dp),
@@ -811,7 +829,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 104.dp),
+            .padding(top = 12.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         // Hero: centered green shield-check in dark green circle, "Ready to scan", no helper text, thin requests bar
@@ -949,9 +967,11 @@ private fun ScanMethodGridCard(
 
     Card(
         onClick = onClick,
-        modifier = modifier.scaleOnPress(scale),
+        modifier = modifier
+            .scaleOnPress(scale)
+            .frostedGlass(shape = VetoShapes.Card),
         shape = VetoShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         interactionSource = interaction
     ) {
         Column(
@@ -1010,9 +1030,10 @@ private fun ScanMethodWideCard(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .scaleOnPress(scale),
+            .scaleOnPress(scale)
+            .frostedGlass(shape = VetoShapes.Card),
         shape = VetoShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         interactionSource = interaction
     ) {
         Row(
@@ -1077,7 +1098,7 @@ fun UrlScanScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AmoledBlack)
-            .padding(20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
@@ -1125,10 +1146,10 @@ fun UrlScanScreen(
                 onClick = { urlText = clipboardUrl },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .scaleOnPress(clipScale),
+                    .scaleOnPress(clipScale)
+                    .frostedGlass(shape = VetoShapes.Card),
                 shape = VetoShapes.Card,
-                colors = CardDefaults.cardColors(containerColor = AmoledSurface),
-                border = BorderStroke(0.5.dp, AmoledDivider),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 interactionSource = clipInteraction
             ) {
                 Row(
@@ -1206,7 +1227,7 @@ fun CustomFileScanScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AmoledBlack)
-            .padding(20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
@@ -1229,14 +1250,22 @@ fun CustomFileScanScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .scaleOnPress(pickerScale),
+                .scaleOnPress(pickerScale)
+                .then(
+                    if (selectedFileUri != null) {
+                        Modifier.frostedTintedGlass(
+                            tintColor = TintGreen,
+                            accentColor = AppleGreen,
+                            shape = VetoShapes.HeroCard,
+                            borderWidth = 1.dp
+                        )
+                    } else {
+                        Modifier.frostedGlass(shape = VetoShapes.HeroCard)
+                    }
+                ),
             shape = VetoShapes.HeroCard,
             colors = CardDefaults.cardColors(
-                containerColor = AmoledSurface
-            ),
-            border = BorderStroke(
-                width = if (selectedFileUri != null) 1.dp else 0.5.dp,
-                color = if (selectedFileUri != null) AppleGreen else AmoledDivider
+                containerColor = Color.Transparent
             ),
             interactionSource = pickerInteraction
         ) {
@@ -1413,7 +1442,7 @@ fun InstalledAppsScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 108.dp)
+                contentPadding = PaddingValues(top = 12.dp, bottom = 128.dp)
             ) {
                 item(key = "counts", contentType = "summary") {
                     Text(
@@ -1646,9 +1675,17 @@ private fun QuotaChip(used: Int, pendingApps: Int, estimateMinutes: Int) {
     val remaining = ApiBudgetRepository.remaining(used)
     val low = remaining < LOW_BUDGET
     Surface(
+        modifier = if (low) {
+            Modifier.frostedTintedGlass(
+                tintColor = TintOrange,
+                accentColor = AppleOrange,
+                shape = RoundedCornerShape(50)
+            )
+        } else {
+            Modifier.frostedGlass(shape = RoundedCornerShape(50))
+        },
         shape = RoundedCornerShape(50),
-        color = if (low) TintOrange else AmoledSurface,
-        border = BorderStroke(0.5.dp, if (low) AppleOrange else AmoledDivider)
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1684,9 +1721,11 @@ private fun SystemAppsToggle(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.Card),
         shape = VetoShapes.Card,
-        color = AmoledSurface
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier
@@ -1780,9 +1819,11 @@ private fun statusFor(record: AppScanRecord?, isSystem: Boolean): AppStatus {
 private fun AppRowSkeleton() {
     val shade = AmoledSurfaceHigh
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.Card),
         shape = VetoShapes.Card,
-        color = AmoledSurface
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier
@@ -1840,10 +1881,21 @@ private fun AppScanRow(
         onClick = onOpen,
         modifier = Modifier
             .fillMaxWidth()
-            .scaleOnPress(scale),
+            .scaleOnPress(scale)
+            .then(
+                if (status.isFlagged) {
+                    Modifier.frostedTintedGlass(
+                        tintColor = status.container,
+                        accentColor = status.content,
+                        shape = VetoShapes.Card,
+                        borderWidth = 0.8.dp
+                    )
+                } else {
+                    Modifier.frostedGlass(shape = VetoShapes.Card)
+                }
+            ),
         shape = VetoShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = AmoledSurface),
-        border = if (status.isFlagged) BorderStroke(0.5.dp, status.content.copy(alpha = 0.5f)) else null,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         interactionSource = interaction
     ) {
         Row(
@@ -2076,11 +2128,15 @@ private fun AppDetailSheet(
                 icon = status.icon
             )
 
-            OutlinedCard(
-                modifier = Modifier.fillMaxWidth(),
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedGlass(
+                        shape = VetoShapes.Card,
+                        fillBrush = FrostedGlassHighFillBrush
+                    ),
                 shape = VetoShapes.Card,
-                colors = CardDefaults.outlinedCardColors(containerColor = AmoledSurfaceHigh),
-                border = BorderStroke(0.5.dp, AmoledDivider)
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -2161,11 +2217,14 @@ private fun BulkRunningPill(
     onCancel: () -> Unit
 ) {
     Surface(
+        modifier = Modifier.frostedGlass(
+            shape = VetoShapes.Card,
+            fillBrush = FrostedGlassOpaqueFillBrush
+        ),
         shape = VetoShapes.Card,
-        color = AmoledSurface,
+        color = Color.Transparent,
         shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
-        border = BorderStroke(0.5.dp, AmoledDivider)
+        tonalElevation = 0.dp
     ) {
         Column {
             Row(
@@ -2241,11 +2300,15 @@ private fun BulkFinishedBanner(
 
     Surface(
         shape = VetoShapes.Card,
-        color = AmoledSurface,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(0.5.dp, AmoledDivider),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(
+                shape = VetoShapes.Card,
+                fillBrush = FrostedGlassOpaqueFillBrush
+            )
     ) {
         Column(
             modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
@@ -2516,7 +2579,7 @@ fun SavedScansScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 104.dp)
+                    contentPadding = PaddingValues(bottom = 128.dp)
                 ) {
                     if (todayItems.isNotEmpty()) {
                         item(key = "header-today", contentType = "history-header") {
@@ -2632,7 +2695,7 @@ private fun SwipeableHistoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(VetoShapes.Card)
-            .background(AmoledSurface)
+            .background(if (showActions) AmoledSurface else Color.Transparent)
     ) {
         // Swipe-left action buttons composed only when swiped open
         if (showActions) {
@@ -2744,9 +2807,13 @@ private fun SwipeableHistoryCard(
                             scope.launch { offsetX.snapTo(next) }
                         }
                     )
-                },
+                }
+                .frostedGlass(
+                    shape = VetoShapes.Card,
+                    fillBrush = FrostedGlassOpaqueFillBrush
+                ),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             interactionSource = interaction
         ) {
             Row(
@@ -2830,7 +2897,7 @@ fun SettingsScreen(
             .background(AmoledBlack)
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 104.dp),
+            .padding(top = 12.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
@@ -2842,11 +2909,15 @@ fun SettingsScreen(
 
         // API Key Status Card
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedTintedGlass(
+                    tintColor = if (apiKeySaved) TintGreen else TintRed,
+                    accentColor = if (apiKeySaved) AppleGreen else AppleRed,
+                    shape = VetoShapes.Card
+                ),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(
-                containerColor = if (apiKeySaved) TintGreen else TintRed
-            )
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
@@ -2927,9 +2998,11 @@ fun SettingsScreen(
             color = AmoledTextSecondary
         )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(shape = VetoShapes.Card),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Row(
                 modifier = Modifier
@@ -2972,9 +3045,11 @@ fun SettingsScreen(
             color = AmoledTextSecondary
         )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(shape = VetoShapes.Card),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Row(
                 modifier = Modifier
@@ -3023,9 +3098,11 @@ fun SettingsScreen(
             color = AmoledTextSecondary
         )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(shape = VetoShapes.Card),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Row(
                 modifier = Modifier
@@ -3076,9 +3153,11 @@ fun SettingsScreen(
             color = AmoledTextSecondary
         )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(shape = VetoShapes.Card),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Column(
                 modifier = Modifier
@@ -3137,9 +3216,11 @@ fun SettingsScreen(
             color = AmoledTextSecondary
         )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(shape = VetoShapes.Card),
             shape = VetoShapes.Card,
-            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),

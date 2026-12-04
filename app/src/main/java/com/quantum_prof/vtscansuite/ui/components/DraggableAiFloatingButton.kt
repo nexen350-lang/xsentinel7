@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -43,17 +44,17 @@ import androidx.compose.ui.unit.dp
 import com.quantum_prof.vtscansuite.R
 import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
-import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
+import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import kotlin.math.roundToInt
 
 /**
- * Free-floating, draggable circular button with custom logo that opens a compact
- * menu offering "Export report" and "Share report".
+ * Free-floating, edge-draggable circular button with high-res custom logo that opens a
+ * frosted glass menu offering "Export report" and "Share report".
  */
 @Composable
 fun DraggableAiFloatingButton(
@@ -70,11 +71,10 @@ fun DraggableAiFloatingButton(
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
 
-    val fabSizeDp = 56.dp
+    val fabSizeDp = 58.dp
     val fabSizePx = with(density) { fabSizeDp.toPx() }
-    val marginPx = with(density) { 14.dp.toPx() }
-    val bottomInsetPx = with(density) { 84.dp.toPx() }
-    val rightInsetPx = with(density) { 4.dp.toPx() }
+    val defaultInsetRightPx = with(density) { 14.dp.toPx() }
+    val defaultInsetBottomPx = with(density) { 104.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -83,16 +83,16 @@ fun DraggableAiFloatingButton(
             .onSizeChanged { containerSize = it }
     ) {
         if (containerSize.width > 0 && containerSize.height > 0) {
-            val maxXPx = (containerSize.width - fabSizePx - marginPx).coerceAtLeast(marginPx)
-            val maxYPx = (containerSize.height - fabSizePx - marginPx).coerceAtLeast(marginPx)
-            val defaultX = (maxXPx - rightInsetPx).coerceIn(marginPx, maxXPx)
-            val defaultY = (maxYPx - bottomInsetPx).coerceIn(marginPx, maxYPx)
+            val maxXPx = (containerSize.width - fabSizePx).coerceAtLeast(0f)
+            val maxYPx = (containerSize.height - fabSizePx).coerceAtLeast(0f)
+            val defaultX = (maxXPx - defaultInsetRightPx).coerceIn(0f, maxXPx)
+            val defaultY = (maxYPx - defaultInsetBottomPx).coerceIn(0f, maxYPx)
 
             Box(
                 modifier = Modifier
                     .offset {
-                        val x = if (hasMoved) offsetX.coerceIn(marginPx, maxXPx) else defaultX
-                        val y = if (hasMoved) offsetY.coerceIn(marginPx, maxYPx) else defaultY
+                        val x = if (hasMoved) offsetX.coerceIn(0f, maxXPx) else defaultX
+                        val y = if (hasMoved) offsetY.coerceIn(0f, maxYPx) else defaultY
                         IntOffset(x.roundToInt(), y.roundToInt())
                     }
                     .pointerInput(maxXPx, maxYPx, defaultX, defaultY) {
@@ -103,8 +103,8 @@ fun DraggableAiFloatingButton(
                                 offsetY = defaultY
                                 hasMoved = true
                             }
-                            offsetX = (offsetX + dragAmount.x).coerceIn(marginPx, maxXPx)
-                            offsetY = (offsetY + dragAmount.y).coerceIn(marginPx, maxYPx)
+                            offsetX = (offsetX + dragAmount.x).coerceIn(0f, maxXPx)
+                            offsetY = (offsetY + dragAmount.y).coerceIn(0f, maxYPx)
                         }
                     }
             ) {
@@ -115,7 +115,7 @@ fun DraggableAiFloatingButton(
                 color = AmoledBlack,
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp,
-                border = BorderStroke(0.5.dp, AmoledDivider)
+                border = BorderStroke(0.9.dp, GlassBorderSubtle)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_ai_floating_logo),
@@ -131,8 +131,8 @@ fun DraggableAiFloatingButton(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
                 shape = VetoShapes.Input,
-                containerColor = AmoledSurface,
-                border = BorderStroke(0.5.dp, AmoledDivider)
+                containerColor = Color(0xF0202024),
+                border = BorderStroke(0.75.dp, GlassBorderSubtle)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                     Text(

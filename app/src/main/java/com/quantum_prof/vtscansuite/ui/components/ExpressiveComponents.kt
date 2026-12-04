@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +60,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
@@ -68,19 +71,80 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.quantum_prof.vtscansuite.ui.theme.AmoledChevron
-import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
-import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
+import com.quantum_prof.vtscansuite.ui.theme.GlassBorderBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
+import com.quantum_prof.vtscansuite.ui.theme.GlassBorderTop
+import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceHighBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceHighTop
+import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceOpaqueBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceOpaqueTop
+import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceTop
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
+
+val FrostedGlassFillBrush: Brush = Brush.verticalGradient(
+    listOf(GlassSurfaceTop, GlassSurfaceBottom)
+)
+
+val FrostedGlassOpaqueFillBrush: Brush = Brush.verticalGradient(
+    listOf(GlassSurfaceOpaqueTop, GlassSurfaceOpaqueBottom)
+)
+
+val FrostedGlassHighFillBrush: Brush = Brush.verticalGradient(
+    listOf(GlassSurfaceHighTop, GlassSurfaceHighBottom)
+)
+
+val FrostedGlassBorderBrush: Brush = Brush.verticalGradient(
+    listOf(GlassBorderTop, GlassBorderBottom)
+)
+
+fun Modifier.frostedGlass(
+    shape: Shape = VetoShapes.Card,
+    fillBrush: Brush = FrostedGlassFillBrush,
+    borderBrush: Brush = FrostedGlassBorderBrush,
+    borderWidth: Dp = 0.8.dp
+): Modifier = this
+    .clip(shape)
+    .background(fillBrush, shape)
+    .border(borderWidth, borderBrush, shape)
+
+fun Modifier.frostedTintedGlass(
+    tintColor: Color,
+    accentColor: Color,
+    shape: Shape = VetoShapes.Card,
+    borderWidth: Dp = 0.85.dp
+): Modifier = this
+    .clip(shape)
+    .background(
+        Brush.verticalGradient(
+            listOf(
+                tintColor.copy(alpha = 0.86f),
+                tintColor.copy(alpha = 0.68f)
+            )
+        ),
+        shape
+    )
+    .border(
+        borderWidth,
+        Brush.verticalGradient(
+            listOf(
+                accentColor.copy(alpha = 0.42f),
+                accentColor.copy(alpha = 0.14f)
+            )
+        ),
+        shape
+    )
 
 // ============================================================================
 //  ANIMATED COUNTER
@@ -191,9 +255,9 @@ fun HelpIcon(text: String, modifier: Modifier = Modifier) {
             expanded = open,
             onDismissRequest = { open = false },
             modifier = Modifier.widthIn(max = 300.dp),
-            containerColor = AmoledSurfaceHigh,
+            containerColor = Color(0xF0222226),
             shape = VetoShapes.Input,
-            border = BorderStroke(0.5.dp, AmoledDivider)
+            border = BorderStroke(0.75.dp, GlassBorderSubtle)
         ) {
             Text(
                 text,
@@ -206,7 +270,7 @@ fun HelpIcon(text: String, modifier: Modifier = Modifier) {
 }
 
 // ============================================================================
-//  SECTION CARD – squircle #1C1C1E card with rounded-square icon tile
+//  SECTION CARD – frosted glass squircle card with rounded-square icon tile
 // ============================================================================
 @Composable
 fun SectionCard(
@@ -219,22 +283,22 @@ fun SectionCard(
     iconContainerColor: Color = accent.copy(alpha = 0.16f),
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = VetoShapes.Card,
-        color = AmoledSurface
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.Card)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SectionHeader(
-                title = title,
-                icon = icon,
-                accent = accent,
-                subtitle = subtitle,
-                help = help,
-                iconContainerColor = iconContainerColor
-            )
-            content()
-        }
+        SectionHeader(
+            title = title,
+            icon = icon,
+            accent = accent,
+            subtitle = subtitle,
+            help = help,
+            iconContainerColor = iconContainerColor
+        )
+        content()
     }
 }
 
@@ -277,7 +341,7 @@ fun SectionHeader(
 }
 
 // ============================================================================
-//  EXPANDABLE CARD
+//  EXPANDABLE CARD – frosted glass
 // ============================================================================
 @Composable
 fun ExpandableCard(
@@ -293,79 +357,76 @@ fun ExpandableCard(
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     val rotation = animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = VetoShapes.Card,
-        color = AmoledSurface
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.Card)
+            .padding(vertical = 6.dp)
     ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-            Row(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .size(38.dp)
+                    .clip(VetoShapes.IconTile)
+                    .background(iconContainerColor),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(VetoShapes.IconTile)
-                        .background(iconContainerColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = AmoledTextPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                if (badge != null) {
-                    Pill(text = badge, container = iconContainerColor, content = accent)
-                }
-                if (help != null && LocalShowHelp.current) HelpIcon(help)
-                Icon(
-                    Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
-                    modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
-                    tint = AmoledChevron
-                )
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = AmoledTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            if (badge != null) {
+                Pill(text = badge, container = iconContainerColor, content = accent)
+            }
+            if (help != null && LocalShowHelp.current) HelpIcon(help)
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+                tint = AmoledChevron
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    content()
-                }
+                content()
             }
         }
     }
 }
 
 // ============================================================================
-//  GROUPED LIST CARD & ROW (Apple-style grouped list with 0.5dp dividers)
+//  GROUPED LIST CARD & ROW (Frosted glass grouped list with subtle hairline dividers)
 // ============================================================================
 @Composable
 fun GroupedListCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = VetoShapes.Card,
-        color = AmoledSurface
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.Card)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
-        }
+        content()
     }
 }
 
@@ -374,7 +435,7 @@ fun GroupedListDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 66.dp),
         thickness = 0.5.dp,
-        color = AmoledDivider
+        color = GlassBorderSubtle
     )
 }
 
@@ -496,9 +557,15 @@ fun CopyableField(
             }
             copied = true
         },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .frostedGlass(
+                shape = VetoShapes.Input,
+                fillBrush = FrostedGlassHighFillBrush,
+                borderWidth = 0.65.dp
+            ),
         shape = VetoShapes.Input,
-        color = AmoledSurfaceHigh
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

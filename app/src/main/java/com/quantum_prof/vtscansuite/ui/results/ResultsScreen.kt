@@ -13,7 +13,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,6 +93,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -111,6 +111,7 @@ import com.quantum_prof.vtscansuite.ui.components.AnimatedCounter
 import com.quantum_prof.vtscansuite.ui.components.CopyableField
 import com.quantum_prof.vtscansuite.ui.components.ExpandableCard
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
+import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
 import com.quantum_prof.vtscansuite.ui.components.GroupedListCard
 import com.quantum_prof.vtscansuite.ui.components.GroupedListDivider
 import com.quantum_prof.vtscansuite.ui.components.GroupedListRow
@@ -122,7 +123,10 @@ import com.quantum_prof.vtscansuite.ui.components.SectionCard
 import com.quantum_prof.vtscansuite.ui.components.SectionHeader
 import com.quantum_prof.vtscansuite.ui.components.StatBar
 import com.quantum_prof.vtscansuite.ui.components.TagFlow
+import com.quantum_prof.vtscansuite.ui.components.frostedGlass
+import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
 import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
+import com.quantum_prof.vtscansuite.ui.theme.AmoledChevron
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
@@ -151,6 +155,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.Locale
 
 private enum class Verdict { MALICIOUS, SUSPICIOUS, SAFE, UNKNOWN }
 
@@ -578,7 +583,7 @@ fun ResultsScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 8.dp,
-                            bottom = 92.dp
+                            bottom = 128.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -710,10 +715,11 @@ private fun TopBarCircleAction(
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(36.dp),
+        modifier = Modifier
+            .size(36.dp)
+            .frostedGlass(shape = CircleShape, borderWidth = 0.75.dp),
         shape = CircleShape,
-        color = AmoledSurface,
-        border = BorderStroke(0.5.dp, AmoledDivider)
+        color = Color.Transparent
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -772,7 +778,7 @@ private fun DetailSectionSubPage(
                 .fillMaxSize()
                 .background(AmoledBlack)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 92.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             when (subPage) {
@@ -783,7 +789,13 @@ private fun DetailSectionSubPage(
                 }
                 DetailSubPage.SANDBOX -> item { SandboxCard(attr) }
                 DetailSubPage.BEHAVIOR -> nonNetworkBehaviour?.let { nonNet ->
-                    item { BehaviorAnalysisCard(nonNet, initiallyExpanded = true) }
+                    item {
+                        BehaviorAnalysisCard(
+                            behaviourSummary = nonNet,
+                            sandboxVerdicts = attr.sandboxVerdicts,
+                            initiallyExpanded = true
+                        )
+                    }
                 }
                 DetailSubPage.NETWORK -> item {
                     NetworkAnalysisCard(report.data.behaviourSummary, report.data.relationships, initiallyExpanded = true)
@@ -854,10 +866,11 @@ private fun DetailSectionSubPage(
 @Composable
 private fun ReportModeToggle(detailed: Boolean, onChange: (Boolean) -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = RoundedCornerShape(14.dp)),
         shape = RoundedCornerShape(14.dp),
-        color = AmoledSurface,
-        border = BorderStroke(0.5.dp, AmoledDivider)
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier
@@ -891,7 +904,7 @@ private fun SegmentOption(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) AmoledSurfaceHigh else Color.Transparent)
+            .background(if (selected) AmoledSurfaceHigh.copy(alpha = 0.85f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -906,7 +919,7 @@ private fun SegmentOption(
 }
 
 // ============================================================================
-//  HERO – Flat AMOLED Verdict Card with Colored Ring
+//  HERO – Frosted Glass AMOLED Verdict Card with Colored Ring
 // ============================================================================
 @Composable
 private fun VerdictHero(
@@ -918,9 +931,11 @@ private fun VerdictHero(
     tagline: String?
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.HeroCard),
         shape = VetoShapes.HeroCard,
-        color = AmoledSurface
+        color = Color.Transparent
     ) {
         Column(
             modifier = Modifier
@@ -1084,8 +1099,13 @@ private fun DetectionBreakdownCard(
 @Composable
 private fun MiniStat(label: String, value: Int) {
     Surface(
+        modifier = Modifier.frostedGlass(
+            shape = VetoShapes.IconTile,
+            fillBrush = FrostedGlassHighFillBrush,
+            borderWidth = 0.65.dp
+        ),
         shape = VetoShapes.IconTile,
-        color = AmoledSurfaceHigh
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1114,9 +1134,11 @@ private fun ThreatClassificationCard(
     ) {
         threat.suggestedThreatLabel?.let { label ->
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedTintedGlass(TintRed, AppleRed, shape = VetoShapes.Input),
                 shape = VetoShapes.Input,
-                color = TintRed
+                color = Color.Transparent
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -1351,7 +1373,11 @@ private fun HistoryReputationCard(attr: ReportAttributes, e: ExpressiveColors) {
 
 @Composable
 private fun VoteChip(icon: ImageVector, count: Int, label: String, accent: Color, container: Color, onContainer: Color) {
-    Surface(shape = VetoShapes.Input, color = container) {
+    Surface(
+        modifier = Modifier.frostedTintedGlass(container, accent, shape = VetoShapes.Input),
+        shape = VetoShapes.Input,
+        color = Color.Transparent
+    ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1489,7 +1515,7 @@ private fun AndroidCard(ag: AndroguardInfo, rawAndroguard: JsonObject? = null) {
                             AndroidGroupKey.RECEIVERS -> ag.receivers.forEach { ComponentLine(it) }
                             AndroidGroupKey.PROVIDERS -> ag.providers.forEach { ComponentLine(it) }
                             AndroidGroupKey.LIBRARIES -> ag.libraries.forEach { ComponentLine(it) }
-                            AndroidGroupKey.CERTIFICATE -> ag.certificate?.let { JsonDetailList(it) }
+                            AndroidGroupKey.CERTIFICATE -> ag.certificate?.let { ApkCertificateUiSection(it) }
                             AndroidGroupKey.EXTRA -> extraAndroguard?.let { JsonDetailList(it) }
                         }
                     }
@@ -1560,8 +1586,96 @@ private fun PermissionRow(perm: String, meta: JsonElement? = null) {
 }
 
 // ============================================================================
+//  APK CERTIFICATE UI FORMATTING
+// ============================================================================
+@Composable
+private fun ApkCertificateUiSection(cert: JsonObject) {
+    val subject = extractUiCertDn(findUiCertField(cert, "Subject", "subject", "SubjectDN", "subject_dn"))
+    val issuer = extractUiCertDn(findUiCertField(cert, "Issuer", "issuer", "IssuerDN", "issuer_dn"))
+    val validityObj = findUiCertField(cert, "validity", "Validity") as? JsonObject
+    val validFrom = (findUiCertField(cert, "validfrom", "valid_from", "not_before", "validFrom")
+        ?: validityObj?.let { findUiCertField(it, "not_before", "valid_from", "from") })
+        ?.asDisplayString()?.takeIf { it.isNotBlank() }
+    val validTo = (findUiCertField(cert, "validto", "valid_to", "not_after", "validTo")
+        ?: validityObj?.let { findUiCertField(it, "not_after", "valid_to", "to") })
+        ?.asDisplayString()?.takeIf { it.isNotBlank() }
+    val thumbprint = findUiCertField(cert, "thumbprint", "thumbprint_sha1", "sha1_thumbprint", "sha1", "fingerprint")
+        ?.asDisplayString()?.takeIf { it.isNotBlank() }
+    val serial = findUiCertField(cert, "serialnumber", "serial_number", "serial")
+        ?.asDisplayString()?.takeIf { it.isNotBlank() }
+
+    subject?.let { KeyValueRow("Subject", it) }
+    issuer?.let { KeyValueRow("Issuer", it) }
+    validFrom?.let { KeyValueRow("Valid from", it) }
+    validTo?.let { KeyValueRow("Valid to", it) }
+    thumbprint?.let { CopyableField("SHA-1 thumbprint", it) }
+    serial?.let { KeyValueRow("Serial number", it) }
+
+    val handled = setOf(
+        "subject", "subjectdn", "issuer", "issuerdn", "validity",
+        "validfrom", "notbefore", "validto", "notafter",
+        "thumbprint", "thumbprintsha1", "sha1thumbprint", "sha1", "fingerprint",
+        "serialnumber", "serial"
+    )
+    val remaining = cert.filterKeys { normalizeUiKey(it) !in handled }
+        .filterValues { !isJsonElementEmpty(it) }
+    if (remaining.isNotEmpty()) {
+        JsonDetailList(JsonObject(remaining))
+    }
+}
+
+private fun normalizeUiKey(key: String): String =
+    key.lowercase(Locale.US).replace("_", "").replace("-", "").replace(" ", "")
+
+private fun findUiCertField(obj: JsonObject, vararg candidates: String): JsonElement? {
+    for (c in candidates) obj[c]?.let { return it }
+    val norm = candidates.map(::normalizeUiKey).toSet()
+    return obj.entries.firstOrNull { (k, _) -> normalizeUiKey(k) in norm }?.value
+}
+
+private fun extractUiCertDn(el: JsonElement?): String? {
+    if (el == null || el is JsonNull) return null
+    if (el is JsonPrimitive) return el.content.trim().takeIf { it.isNotBlank() }
+    if (el is JsonObject) {
+        val direct = findUiCertField(el, "DN", "dn", "distinguished_name", "name")
+            ?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() }
+        if (direct != null) return direct
+        val parts = el.entries.mapNotNull { (k, v) ->
+            val txt = v.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            "$k=$txt"
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    }
+    return null
+}
+
+// ============================================================================
 //  SANDBOX
 // ============================================================================
+private data class VerdictBadgeStyle(
+    val label: String,
+    val accent: Color,
+    val container: Color,
+    val icon: ImageVector
+)
+
+private fun sandboxVerdictBadgeStyle(rawCategory: String?): VerdictBadgeStyle {
+    val clean = rawCategory?.trim()?.lowercase(Locale.US).orEmpty()
+    return when {
+        clean.contains("malicious") -> VerdictBadgeStyle("Malicious", AppleRed, TintRed, Icons.Default.GppBad)
+        clean.contains("suspicious") -> VerdictBadgeStyle("Suspicious", AppleOrange, TintOrange, Icons.Default.GppMaybe)
+        clean == "clean" || clean == "harmless" || clean == "undetected" ->
+            VerdictBadgeStyle("Clean", AppleGreen, TintGreen, Icons.Default.GppGood)
+        clean.isBlank() -> VerdictBadgeStyle("Unknown", AmoledTextSecondary, AmoledSurfaceHigh, Icons.Default.Shield)
+        else -> VerdictBadgeStyle(
+            rawCategory!!.trim().replaceFirstChar { it.uppercase() },
+            AmoledTextSecondary,
+            AmoledSurfaceHigh,
+            Icons.Default.Shield
+        )
+    }
+}
+
 @Composable
 private fun SandboxCard(attr: ReportAttributes) {
     SectionCard(
@@ -1571,25 +1685,43 @@ private fun SandboxCard(attr: ReportAttributes) {
         iconContainerColor = TintPurple,
         help = Help.SANDBOX
     ) {
-        attr.sandboxVerdicts.forEach { (_, v) ->
-            val malicious = v.category?.contains("malicious", true) == true
+        attr.sandboxVerdicts.forEach { (key, v) ->
+            val badge = sandboxVerdictBadgeStyle(v.category)
+            val cardModifier = when (badge.accent) {
+                AppleRed -> Modifier.fillMaxWidth().frostedTintedGlass(TintRed, AppleRed, shape = VetoShapes.Input)
+                AppleOrange -> Modifier.fillMaxWidth().frostedTintedGlass(TintOrange, AppleOrange, shape = VetoShapes.Input)
+                AppleGreen -> Modifier.fillMaxWidth().frostedTintedGlass(TintGreen, AppleGreen, shape = VetoShapes.Input)
+                else -> Modifier.fillMaxWidth().frostedGlass(shape = VetoShapes.Input, fillBrush = FrostedGlassHighFillBrush)
+            }
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = cardModifier,
                 shape = VetoShapes.Input,
-                color = if (malicious) TintRed else AmoledSurfaceHigh
+                color = Color.Transparent
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Icon(
-                            if (malicious) Icons.Default.GppBad else Icons.Default.GppGood,
+                            badge.icon,
                             contentDescription = null,
-                            tint = if (malicious) AppleRed else AppleGreen,
+                            tint = badge.accent,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(v.sandboxName ?: "Sandbox", fontWeight = FontWeight.Medium, color = AmoledTextPrimary)
-                        v.category?.let {
-                            Pill(it, AmoledSurface, AmoledTextSecondary)
-                        }
+                        Text(
+                            v.sandboxName?.takeIf { it.isNotBlank() } ?: key,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Pill(
+                            text = badge.label,
+                            container = badge.container,
+                            content = badge.accent,
+                            icon = badge.icon
+                        )
                     }
                     if (v.malwareNames.isNotEmpty()) {
                         Text(
@@ -1624,6 +1756,195 @@ private val NETWORK_RELATION_KEYS = setOf(
     "contacted_domains", "contacted_ips", "contacted_urls"
 )
 
+private val HIDDEN_BEHAVIOR_UI_KEYS = setOf(
+    "refs", "ref", "signaturematches", "#signaturematches"
+)
+
+private fun isHiddenBehaviorUiKey(key: String): Boolean {
+    val norm = normalizeUiKey(key)
+    return norm in HIDDEN_BEHAVIOR_UI_KEYS || norm.contains("signaturematch")
+}
+
+private fun formatFriendlyBehaviorValue(raw: String): String {
+    val trimmed = raw.trim()
+    val upper = trimmed.uppercase(Locale.US)
+    if (upper.startsWith("IMPACT_SEVERITY_") || upper.startsWith("SEVERITY_")) {
+        val level = upper
+            .removePrefix("IMPACT_SEVERITY_")
+            .removePrefix("SEVERITY_")
+        return when (level) {
+            "INFORMATIONAL", "INFO" -> "Info"
+            "LOW" -> "Low"
+            "MEDIUM", "MODERATE" -> "Medium"
+            "HIGH" -> "High"
+            "CRITICAL" -> "Critical"
+            else -> level.lowercase(Locale.US).replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+    }
+    return trimmed
+}
+
+private data class UiMitreTechnique(
+    val id: String,
+    val description: String,
+    val severityLabel: String,
+    val severityAccent: Color,
+    val severityContainer: Color,
+    val details: List<Pair<String, String>>
+)
+
+private fun mitreSeverityColors(severityLabel: String): Pair<Color, Color> = when (severityLabel.lowercase(Locale.US)) {
+    "critical", "high" -> AppleRed to TintRed
+    "medium" -> AppleOrange to TintOrange
+    "low" -> AppleGreen to TintGreen
+    else -> AppleBlue to TintBlue
+}
+
+private fun extractUiMitreTechniques(el: JsonElement?): List<UiMitreTechnique> {
+    if (el == null) return emptyList()
+    val out = mutableListOf<UiMitreTechnique>()
+    collectUiMitreTechniques(el, tactic = null, out = out)
+    return out
+}
+
+private fun collectUiMitreTechniques(
+    el: JsonElement,
+    tactic: String?,
+    out: MutableList<UiMitreTechnique>
+) {
+    when (el) {
+        is JsonArray -> el.forEach { collectUiMitreTechniques(it, tactic, out) }
+        is JsonObject -> {
+            val id = listOf("id", "technique_id", "attack_id")
+                .firstNotNullOfOrNull { k -> el[k]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } }
+            val name = listOf("name", "technique_name")
+                .firstNotNullOfOrNull { k -> el[k]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } }
+            val sigDesc = listOf("signature_description", "description")
+                .firstNotNullOfOrNull { k -> el[k]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } }
+            val rawSeverity = el["severity"]?.asDisplayString()?.let(::formatFriendlyBehaviorValue)
+            val objTactic = el["tactic"]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } ?: tactic
+
+            val nestedSignatures = el["signatures"] as? JsonArray
+            if (id != null && nestedSignatures != null && nestedSignatures.isNotEmpty()) {
+                nestedSignatures.forEach { sigEl ->
+                    val sigObj = sigEl as? JsonObject ?: return@forEach
+                    val sDesc = listOf("signature_description", "description", "name")
+                        .firstNotNullOfOrNull { k -> sigObj[k]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } }
+                        ?: sigDesc ?: name ?: id
+                    val sSeverity = sigObj["severity"]?.asDisplayString()
+                        ?.let(::formatFriendlyBehaviorValue)
+                        ?: rawSeverity
+                        ?: "Info"
+                    val (accent, container) = mitreSeverityColors(sSeverity)
+                    val extra = buildExtraMitreDetails(sigObj, id, name, sDesc, objTactic)
+                    out += UiMitreTechnique(
+                        id = id,
+                        description = sDesc,
+                        severityLabel = sSeverity,
+                        severityAccent = accent,
+                        severityContainer = container,
+                        details = extra
+                    )
+                }
+                return
+            }
+
+            if (id != null && id.startsWith("T", ignoreCase = true) && id.drop(1).firstOrNull()?.isDigit() == true) {
+                val desc = sigDesc ?: name ?: id
+                val sev = rawSeverity ?: "Info"
+                val (accent, container) = mitreSeverityColors(sev)
+                val extra = buildExtraMitreDetails(el, id, name, desc, objTactic)
+                out += UiMitreTechnique(
+                    id = id,
+                    description = desc,
+                    severityLabel = sev,
+                    severityAccent = accent,
+                    severityContainer = container,
+                    details = extra
+                )
+                return
+            }
+
+            val nestedTechniques = el["techniques"] as? JsonArray
+            if (nestedTechniques != null) {
+                collectUiMitreTechniques(nestedTechniques, name ?: tactic, out)
+                return
+            }
+            val nestedTactics = el["tactics"] as? JsonArray
+            if (nestedTactics != null) {
+                collectUiMitreTechniques(nestedTactics, tactic, out)
+                return
+            }
+
+            if (id != null) {
+                val desc = sigDesc ?: name ?: id
+                val sev = rawSeverity ?: "Info"
+                val (accent, container) = mitreSeverityColors(sev)
+                val extra = buildExtraMitreDetails(el, id, name, desc, objTactic)
+                out += UiMitreTechnique(
+                    id = id,
+                    description = desc,
+                    severityLabel = sev,
+                    severityAccent = accent,
+                    severityContainer = container,
+                    details = extra
+                )
+            } else {
+                el.entries.forEach { (k, v) ->
+                    if (!isHiddenBehaviorUiKey(k)) {
+                        collectUiMitreTechniques(v, tactic, out)
+                    }
+                }
+            }
+        }
+        is JsonPrimitive -> Unit
+    }
+}
+
+private fun buildExtraMitreDetails(
+    obj: JsonObject,
+    id: String,
+    techniqueName: String?,
+    description: String,
+    tactic: String?
+): List<Pair<String, String>> = buildList {
+    add("Technique ID" to id)
+    if (!tactic.isNullOrBlank()) add("Tactic" to tactic)
+    if (!techniqueName.isNullOrBlank() && techniqueName != description) {
+        add("Technique" to techniqueName)
+    }
+    val handled = setOf(
+        "id", "technique_id", "attack_id",
+        "name", "technique_name",
+        "signature_description", "description",
+        "severity", "tactic", "signatures"
+    )
+    obj.entries.forEach { (k, v) ->
+        if (k in handled || isHiddenBehaviorUiKey(k) || isJsonElementEmpty(v)) return@forEach
+        val valueStr = (v as? JsonPrimitive)?.content?.let(::formatFriendlyBehaviorValue)
+            ?: v.asDisplayString()?.let(::formatFriendlyBehaviorValue)
+        if (!valueStr.isNullOrBlank()) {
+            add(prettifyKey(k) to valueStr)
+        }
+    }
+}
+
+private fun sanitizeUiBehaviorElement(el: JsonElement): JsonElement = when (el) {
+    is JsonObject -> {
+        val cleaned = linkedMapOf<String, JsonElement>()
+        el.entries.forEach { (k, v) ->
+            if (isHiddenBehaviorUiKey(k)) return@forEach
+            val sanitized = sanitizeUiBehaviorElement(v)
+            if (!isJsonElementEmpty(sanitized)) {
+                cleaned[k] = sanitized
+            }
+        }
+        JsonObject(cleaned)
+    }
+    is JsonArray -> JsonArray(el.map(::sanitizeUiBehaviorElement).filterNot(::isJsonElementEmpty))
+    is JsonPrimitive -> JsonPrimitive(formatFriendlyBehaviorValue(el.content))
+}
+
 private fun isJsonElementEmpty(el: JsonElement): Boolean = when (el) {
     is JsonNull -> true
     is JsonArray -> el.isEmpty()
@@ -1651,7 +1972,11 @@ private fun relationItems(relElement: JsonElement): List<String> {
 }
 
 @Composable
-private fun BehaviorAnalysisCard(behaviourSummary: JsonObject, initiallyExpanded: Boolean = false) {
+private fun BehaviorAnalysisCard(
+    behaviourSummary: JsonObject,
+    sandboxVerdicts: Map<String, com.quantum_prof.vtscansuite.data.model.SandboxVerdict> = emptyMap(),
+    initiallyExpanded: Boolean = false
+) {
     val nonNetwork = remember(behaviourSummary) {
         JsonObject(
             behaviourSummary.filter { (k, v) ->
@@ -1660,6 +1985,37 @@ private fun BehaviorAnalysisCard(behaviourSummary: JsonObject, initiallyExpanded
         )
     }
     if (nonNetwork.isEmpty()) return
+
+    val summaryVerdicts = remember(nonNetwork, sandboxVerdicts) {
+        val rawEl = nonNetwork["verdicts"]
+        val fromSummary = when (rawEl) {
+            is JsonArray -> rawEl.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { s -> s.isNotBlank() } }
+            is JsonPrimitive -> listOfNotNull(rawEl.content.takeIf { it.isNotBlank() })
+            else -> emptyList()
+        }
+        if (fromSummary.isNotEmpty()) {
+            fromSummary.distinct()
+        } else {
+            sandboxVerdicts.values.mapNotNull { it.category?.takeIf { c -> c.isNotBlank() } }.distinct()
+        }
+    }
+
+    val mitreTechniques = remember(nonNetwork) {
+        extractUiMitreTechniques(nonNetwork["mitre_attack_techniques"])
+    }
+
+    val remainingBehavior = remember(nonNetwork) {
+        val filtered = nonNetwork
+            .filterKeys { key ->
+                key != "verdicts" &&
+                    key != "mitre_attack_techniques" &&
+                    !isHiddenBehaviorUiKey(key)
+            }
+            .mapValues { (_, v) -> sanitizeUiBehaviorElement(v) }
+            .filterValues { !isJsonElementEmpty(it) }
+        JsonObject(filtered)
+    }
+
     ExpandableCard(
         title = "Behavior analysis",
         icon = Icons.Default.BugReport,
@@ -1669,7 +2025,132 @@ private fun BehaviorAnalysisCard(behaviourSummary: JsonObject, initiallyExpanded
         initiallyExpanded = initiallyExpanded,
         help = Help.BEHAVIOR
     ) {
-        JsonDetailList(nonNetwork)
+        // Verdict badge row (green = Clean, orange = Suspicious, red = Malicious)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Verdict",
+                style = MaterialTheme.typography.bodyMedium,
+                color = AmoledTextSecondary
+            )
+            if (summaryVerdicts.isEmpty()) {
+                Pill(
+                    text = "Not executed in sandbox",
+                    container = AmoledSurfaceHigh,
+                    content = AmoledTextSecondary,
+                    icon = Icons.Default.Shield
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    summaryVerdicts.forEach { raw ->
+                        val badge = sandboxVerdictBadgeStyle(raw)
+                        Pill(
+                            text = badge.label,
+                            container = badge.container,
+                            content = badge.accent,
+                            icon = badge.icon
+                        )
+                    }
+                }
+            }
+        }
+
+        // MITRE ATT&CK Techniques: one compact expandable row each
+        if (mitreTechniques.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            JsonGroupLabel("MITRE ATT&CK techniques (${mitreTechniques.size})")
+            mitreTechniques.forEach { technique ->
+                CompactMitreTechniqueRow(technique)
+            }
+        }
+
+        if (remainingBehavior.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            JsonDetailList(remainingBehavior)
+        }
+    }
+}
+
+@Composable
+private fun CompactMitreTechniqueRow(technique: UiMitreTechnique) {
+    var expanded by remember { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "mitreChevron")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedGlass(
+                shape = VetoShapes.Input,
+                fillBrush = FrostedGlassHighFillBrush,
+                borderWidth = 0.65.dp
+            )
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = TintBlue
+            ) {
+                Text(
+                    text = technique.id,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    color = AppleBlue,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+            Text(
+                text = technique.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = AmoledTextPrimary,
+                maxLines = if (expanded) 4 else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Pill(
+                text = technique.severityLabel,
+                container = technique.severityContainer,
+                content = technique.severityAccent
+            )
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = AmoledChevron,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = rotation }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = technique.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmoledTextPrimary
+                )
+                technique.details.forEach { (label, value) ->
+                    KeyValueRow(label, value)
+                }
+            }
+        }
     }
 }
 
@@ -1762,9 +2243,15 @@ private fun YaraCard(attr: ReportAttributes) {
     ) {
         attr.crowdsourcedYaraResults.forEach { yara ->
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedGlass(
+                        shape = VetoShapes.Input,
+                        fillBrush = FrostedGlassHighFillBrush,
+                        borderWidth = 0.65.dp
+                    ),
                 shape = VetoShapes.Input,
-                color = AmoledSurfaceHigh
+                color = Color.Transparent
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -1862,17 +2349,22 @@ private fun EnginesHeader(
 private fun EngineRow(engine: EngineResult, e: ExpressiveColors) {
     val isMalicious = engine.category == "malicious"
     val isSuspicious = engine.category == "suspicious"
-    val (accent, container, icon) = when {
+    val (accent, _, icon) = when {
         isMalicious -> Triple(e.danger, TintRed, Icons.Default.GppBad)
         isSuspicious -> Triple(e.warning, TintOrange, Icons.Default.GppMaybe)
         engine.category == "harmless" || engine.category == "undetected" -> Triple(e.safe, AmoledSurface, Icons.Default.CheckCircle)
         else -> Triple(AmoledTextSecondary, AmoledSurface, Icons.Default.Shield)
     }
+    val rowModifier = when {
+        isMalicious -> Modifier.fillMaxWidth().frostedTintedGlass(TintRed, e.danger, shape = VetoShapes.Input)
+        isSuspicious -> Modifier.fillMaxWidth().frostedTintedGlass(TintOrange, e.warning, shape = VetoShapes.Input)
+        else -> Modifier.fillMaxWidth().frostedGlass(shape = VetoShapes.Input, borderWidth = 0.7.dp)
+    }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = rowModifier,
         shape = VetoShapes.Input,
-        color = container
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
