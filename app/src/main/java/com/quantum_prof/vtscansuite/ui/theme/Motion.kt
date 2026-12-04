@@ -6,12 +6,12 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 
 /**
- * Material 3 Motion-Tokens: emphasized/standard Easing-Kurven und Standard-Dauern.
- * Quelle: m3.material.io/styles/motion.
+ * Motion tokens tuned for crisp 60/120fps AMOLED transitions without dead pauses.
  */
 object Motion {
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -19,17 +19,41 @@ object Motion {
     val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-    const val DurationShort = 200
-    const val DurationMedium = 350
-    const val DurationLong = 500
+    const val DurationShort = 150
+    const val DurationMedium = 210
+    const val DurationLong = 320
 }
 
 /**
- * Material 3 "Fade Through" – für den Wechsel zwischen unabhängigen Inhalten
- * (z. B. Top-Level-Zielen). Ausgehender Inhalt blendet schnell aus, neuer Inhalt
- * blendet verzögert ein und skaliert dezent von 92 % hoch.
+ * Fast top-level crossfade without full-screen scale churn or dead delay.
  */
 fun fadeThrough(): ContentTransform =
-    (fadeIn(tween(Motion.DurationMedium, delayMillis = 90, easing = Motion.Standard)) +
-        scaleIn(tween(Motion.DurationMedium, delayMillis = 90, easing = Motion.EmphasizedDecelerate), initialScale = 0.92f))
+    fadeIn(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate))
+        .togetherWith(fadeOut(tween(110, easing = Motion.Standard)))
+
+/**
+ * Instant-feeling crossfade for bottom-nav tab switches (Scan / History / Settings).
+ */
+fun tabCrossfade(): ContentTransform =
+    fadeIn(tween(Motion.DurationShort, easing = Motion.Standard))
         .togetherWith(fadeOut(tween(90, easing = Motion.Standard)))
+
+/**
+ * Crisp directional push/pop transition for detail sub-pages and drill-in screens.
+ */
+fun subPageTransition(forward: Boolean): ContentTransform =
+    if (forward) {
+        (slideInHorizontally(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)) { it / 10 } +
+            fadeIn(tween(Motion.DurationMedium, easing = Motion.Standard)))
+            .togetherWith(
+                slideOutHorizontally(tween(170, easing = Motion.EmphasizedAccelerate)) { -it / 14 } +
+                    fadeOut(tween(120, easing = Motion.Standard))
+            )
+    } else {
+        (slideInHorizontally(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)) { -it / 14 } +
+            fadeIn(tween(Motion.DurationMedium, easing = Motion.Standard)))
+            .togetherWith(
+                slideOutHorizontally(tween(170, easing = Motion.EmphasizedAccelerate)) { it / 10 } +
+                    fadeOut(tween(120, easing = Motion.Standard))
+            )
+    }

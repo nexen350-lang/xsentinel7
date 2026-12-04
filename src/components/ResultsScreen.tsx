@@ -244,7 +244,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
             ? 'NO DETECTIONS'
             : 'NO VERDICT';
     const lines = [
-      'Veto: Analysis report',
+      'Sentinel: Analysis report',
       `Verdict: ${verdictText}`,
       `Detections: ${stats.malicious} malicious / ${stats.suspicious} suspicious of ${total} engines`,
       attr.url ? `URL: ${attr.url}` : null,
@@ -258,7 +258,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({
 
     if (navigator.share) {
       try {
-        await navigator.share({ title: `Veto Report — ${label || 'Analysis'}`, text });
+        await navigator.share({ title: `Sentinel Report — ${label || 'Analysis'}`, text });
         return;
       } catch {
         // User cancelled or share unsupported, fall back to clipboard

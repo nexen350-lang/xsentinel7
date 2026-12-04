@@ -3,19 +3,20 @@ name: CI
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
-    name: Lint, unit tests & debug build
+    name: Lint, unit tests & signed release build
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -38,16 +39,63 @@ jobs:
         with:
           validate-wrappers: true
 
-      - name: Lint, unit tests and debug build
-        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug
+      - name: Configure release signing keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "Using primary signing keystore from GitHub Secrets."
+            KEYSTORE_PATH="${{ runner.temp }}/sentinel-release.keystore"
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+            keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | grep -E "Alias|SHA256" || true
+          else
+            echo "No custom signing secret configured; using committed backup keystore (app/sentinel-backup-release.p12)."
+            keytool -list -v -keystore app/sentinel-backup-release.p12 -storetype PKCS12 -storepass "SentinelRelease2026" -alias sentinel | grep -E "Alias|SHA256"
+          fi
 
-      - name: Upload Debug APK
+      - name: Lint, unit tests and release build
+        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleRelease
+
+      - name: Verify release APK signature and stage artifact
+        run: |
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "Error: Signed release APK not found at $APK_SRC"
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_SRC"
+          fi
+          RELEASE_APK="app/build/outputs/apk/release/Sentinel-v3.1.${GITHUB_RUN_NUMBER}-release.apk"
+          cp "$APK_SRC" "$RELEASE_APK"
+          ls -lh "$RELEASE_APK"
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: veto-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: sentinel-release-apk
+          path: app/build/outputs/apk/release/Sentinel-*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ github.ref_type == 'tag' && format('Sentinel {0}', github.ref_name) || format('Sentinel v3.1.{0}', github.run_number) }}
+          files: app/build/outputs/apk/release/Sentinel-*.apk
+          make_latest: true
+          generate_release_notes: true
 
       - name: Upload lint and test reports
         if: failure()

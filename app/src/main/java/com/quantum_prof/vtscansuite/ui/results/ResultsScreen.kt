@@ -2,17 +2,21 @@
 package com.quantum_prof.vtscansuite.ui.results
 
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
@@ -49,6 +55,7 @@ import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
@@ -68,9 +75,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -86,20 +91,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.quantum_prof.vtscansuite.data.model.AndroguardInfo
 import com.quantum_prof.vtscansuite.data.model.EngineResult
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
@@ -107,22 +110,42 @@ import com.quantum_prof.vtscansuite.data.model.ReportAttributes
 import com.quantum_prof.vtscansuite.ui.components.AnimatedCounter
 import com.quantum_prof.vtscansuite.ui.components.CopyableField
 import com.quantum_prof.vtscansuite.ui.components.ExpandableCard
-import com.quantum_prof.vtscansuite.ui.components.GradientButton
-import com.quantum_prof.vtscansuite.ui.components.LocalShowHelp
+import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
+import com.quantum_prof.vtscansuite.ui.components.GroupedListCard
+import com.quantum_prof.vtscansuite.ui.components.GroupedListDivider
+import com.quantum_prof.vtscansuite.ui.components.GroupedListRow
+import com.quantum_prof.vtscansuite.ui.components.HelpIcon
 import com.quantum_prof.vtscansuite.ui.components.KeyValueRow
+import com.quantum_prof.vtscansuite.ui.components.LocalShowHelp
 import com.quantum_prof.vtscansuite.ui.components.Pill
 import com.quantum_prof.vtscansuite.ui.components.SectionCard
 import com.quantum_prof.vtscansuite.ui.components.SectionHeader
 import com.quantum_prof.vtscansuite.ui.components.StatBar
 import com.quantum_prof.vtscansuite.ui.components.TagFlow
-import com.quantum_prof.vtscansuite.ui.theme.CookieShape
+import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
+import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
+import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
+import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextMuted
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
+import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
+import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
+import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
+import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
+import com.quantum_prof.vtscansuite.ui.theme.AppleRed
 import com.quantum_prof.vtscansuite.ui.theme.ExpressiveColors
+import com.quantum_prof.vtscansuite.ui.theme.TintBlue
+import com.quantum_prof.vtscansuite.ui.theme.TintGreen
+import com.quantum_prof.vtscansuite.ui.theme.TintOrange
+import com.quantum_prof.vtscansuite.ui.theme.TintPurple
+import com.quantum_prof.vtscansuite.ui.theme.TintRed
+import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import com.quantum_prof.vtscansuite.ui.theme.expressive
-import com.quantum_prof.vtscansuite.ui.util.HapticType
+import com.quantum_prof.vtscansuite.ui.theme.subPageTransition
 import com.quantum_prof.vtscansuite.ui.util.asDisplayString
 import com.quantum_prof.vtscansuite.ui.util.formatEpochSeconds
 import com.quantum_prof.vtscansuite.ui.util.formatFileSize
-import com.quantum_prof.vtscansuite.ui.util.triggerHaptic
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -131,7 +154,20 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private enum class Verdict { MALICIOUS, SUSPICIOUS, SAFE, UNKNOWN }
 
-/** Laienverständliche Erklärungen je Abschnitt – erklären auch die einzelnen Unterpunkte. */
+private enum class DetailSubPage(val title: String) {
+    HASHES("Hashes & signatures"),
+    ANDROID("Android app analysis"),
+    SANDBOX("Sandbox verdicts"),
+    BEHAVIOR("Behavior analysis"),
+    NETWORK("Network analysis"),
+    RELATIONS("Relations"),
+    YARA("Crowdsourced YARA"),
+    SIGNATURE("Signature info"),
+    PE("PE file structure"),
+    EXIF("ExifTool metadata"),
+    ADDITIONAL("Additional data")
+}
+
 private object Help {
     const val DETECTION = "How VirusTotal's security engines judged this item.\n" +
         "• Malicious — the engine believes it is harmful.\n" +
@@ -187,10 +223,6 @@ private object Help {
     const val RELATIONS = "Related domains, IP addresses, URLs, parent/dropped/bundled files linked to this item in VirusTotal."
 }
 
-/**
- * Top-Level-`attributes`-Schlüssel, die bereits eine eigene Karte oben haben. Alles andere
- * aus der Roh-JSON landet im Detailed-Modus in „Additional data" – so fehlt garantiert nichts.
- */
 private val HANDLED_ATTR_KEYS = setOf(
     "last_analysis_stats", "last_analysis_results",
     "meaningful_name", "names", "size", "magic",
@@ -230,19 +262,25 @@ private fun verdictStyleFor(verdict: Verdict, e: ExpressiveColors): VerdictStyle
     )
     Verdict.SAFE -> VerdictStyle(
         color = e.safe, container = e.safeContainer, onContainer = e.onSafeContainer,
-        // Bewusst nicht "Clean": null Treffer heißt, dass keine Engine etwas gemeldet hat –
-        // nicht, dass die Datei geprüft und für sicher erklärt wurde.
         icon = Icons.Default.GppGood, title = "No detections",
         subtitle = "No engine reported a threat."
     )
     Verdict.UNKNOWN -> VerdictStyle(
-        color = MaterialTheme.colorScheme.primary,
-        container = MaterialTheme.colorScheme.surfaceContainerHighest,
-        onContainer = MaterialTheme.colorScheme.onSurface,
+        color = AmoledTextSecondary,
+        container = AmoledSurfaceHigh,
+        onContainer = AmoledTextPrimary,
         icon = Icons.Default.Shield, title = "No verdict",
         subtitle = "No analysis results are available yet for this item."
     )
 }
+
+private data class DetailSectionEntry(
+    val subPage: DetailSubPage,
+    val icon: ImageVector,
+    val accent: Color,
+    val tileColor: Color,
+    val hint: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -255,13 +293,19 @@ fun ResultsScreen(
     onRefreshClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val view = LocalView.current
     val attr = report.data.attributes
     val stats = attr.lastAnalysisStats
     val e = MaterialTheme.expressive
 
-    // Systemzurück → zurück zum Dashboard (statt die App zu schließen)
-    BackHandler { onBackClick() }
+    var activeSubPage by rememberSaveable { mutableStateOf<DetailSubPage?>(null) }
+
+    BackHandler {
+        if (activeSubPage != null) {
+            activeSubPage = null
+        } else {
+            onBackClick()
+        }
+    }
 
     val verdict = when {
         stats.malicious > 0 -> Verdict.MALICIOUS
@@ -271,19 +315,26 @@ fun ResultsScreen(
     }
     val style = verdictStyleFor(verdict, e)
     val isUrl = attr.url != null
-    val hasHashes = attr.sha256 != null || attr.sha1 != null || attr.md5 != null ||
-            attr.ssdeep != null || attr.tlsh != null || attr.vhash != null
 
-    // Anzeigemodus: Quick (Wesentliches) vs. Detailed (ALLE API-Infos). Quick ist der Default.
+    val availableHashesCount = remember(attr) {
+        listOfNotNull(
+            attr.sha256, attr.sha1, attr.md5, attr.ssdeep,
+            attr.tlsh, attr.vhash, attr.authentihash, attr.permhash
+        ).size
+    }
+    val hasHashes = availableHashesCount > 0 || (
+        attr.sha256 != null || attr.sha1 != null || attr.md5 != null ||
+            attr.ssdeep != null || attr.tlsh != null || attr.vhash != null
+        )
+
     var detailed by rememberSaveable { mutableStateOf(false) }
 
-    // Engine-Filter
     var onlyDetections by remember { mutableStateOf(verdict == Verdict.MALICIOUS || verdict == Verdict.SUSPICIOUS) }
     val sortedEngines = remember(attr.lastAnalysisResults) {
         attr.lastAnalysisResults.values.sortedWith(
             compareByDescending<EngineResult> { it.category == "malicious" }
                 .thenByDescending { it.category == "suspicious" }
-                .thenBy { it.engineName.lowercase() }
+                .thenComparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.engineName, b.engineName) }
         )
     }
     val visibleEngines = remember(sortedEngines, onlyDetections) {
@@ -294,224 +345,568 @@ fun ResultsScreen(
         sortedEngines.filter { it.category == "malicious" || it.category == "suspicious" }
     }
     val detectionCount = detectionEngines.size
-    // In Quick nur Detektionen, in Detailed die (gefilterte) volle Liste.
     val enginesToShow = if (detailed) visibleEngines else detectionEngines
 
-    // Alle Roh-Felder, die keine eigene Karte haben → „Additional data" (Detailed).
     val extraAttributes = remember(report.data.attributesRaw) {
         JsonObject(report.data.attributesRaw.filterKeys { it !in HANDLED_ATTR_KEYS })
     }
 
-    androidx.compose.material3.Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Analysis report", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        onBackClick()
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (onRefreshClick != null) {
-                        IconButton(onClick = {
-                            triggerHaptic(view, HapticType.CLICK)
-                            onRefreshClick()
-                        }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh from VirusTotal")
-                        }
-                    }
-                    IconButton(onClick = {
-                        triggerHaptic(view, if (isSaved) HapticType.CLICK else HapticType.SUCCESS)
-                        onToggleSave()
-                    }) {
-                        Icon(
-                            imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = if (isSaved) "Remove from saved" else "Save scan",
-                            tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val behaviourSummary = report.data.behaviourSummary
+    val nonNetworkBehaviour = remember(behaviourSummary) {
+        behaviourSummary?.let { bs ->
+            JsonObject(
+                bs.filter { (k, v) -> k !in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v) }
+            )
+        }
+    }
+    val networkGroupCount = remember(behaviourSummary, report.data.relationships) {
+        val netB = behaviourSummary?.count { (k, v) ->
+            k in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v)
+        } ?: 0
+        val netR = report.data.relationships?.count { (k, v) ->
+            k in NETWORK_RELATION_KEYS && relationItems(v).isNotEmpty()
+        } ?: 0
+        netB + netR
+    }
+    val nonEmptyRelations = remember(report.data.relationships) {
+        report.data.relationships?.entries
+            ?.mapNotNull { (k, v) ->
+                val items = relationItems(v)
+                if (items.isEmpty()) null else k to items
+            }.orEmpty()
+    }
+
+    val detailSections = remember(
+        report,
+        hasHashes,
+        availableHashesCount,
+        nonNetworkBehaviour,
+        networkGroupCount,
+        nonEmptyRelations,
+        extraAttributes
+    ) {
+        buildList {
+            if (hasHashes) {
+                val count = availableHashesCount.coerceAtLeast(1)
+                add(DetailSectionEntry(DetailSubPage.HASHES, Icons.Default.Fingerprint, AppleBlue, TintBlue, "$count"))
+            }
+            attr.androguard?.let { ag ->
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.ANDROID,
+                        Icons.Default.Android,
+                        AppleGreen,
+                        TintGreen,
+                        ag.packageName ?: "Androguard"
+                    )
+                )
+            }
+            if (attr.sandboxVerdicts.isNotEmpty()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.SANDBOX,
+                        Icons.Default.Science,
+                        ApplePurple,
+                        TintPurple,
+                        "${attr.sandboxVerdicts.size}"
+                    )
+                )
+            }
+            if (nonNetworkBehaviour != null && nonNetworkBehaviour.isNotEmpty()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.BEHAVIOR,
+                        Icons.Default.BugReport,
+                        AppleOrange,
+                        TintOrange,
+                        "${nonNetworkBehaviour.size}"
+                    )
+                )
+            }
+            if (networkGroupCount > 0) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.NETWORK,
+                        Icons.Default.Language,
+                        AppleBlue,
+                        TintBlue,
+                        "$networkGroupCount"
+                    )
+                )
+            }
+            if (nonEmptyRelations.isNotEmpty()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.RELATIONS,
+                        Icons.Default.Link,
+                        ApplePurple,
+                        TintPurple,
+                        "${nonEmptyRelations.size}"
+                    )
+                )
+            }
+            if (attr.crowdsourcedYaraResults.isNotEmpty()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.YARA,
+                        Icons.Default.Security,
+                        AppleOrange,
+                        TintOrange,
+                        "${attr.crowdsourcedYaraResults.size}"
+                    )
+                )
+            }
+            attr.signatureInfo?.let { sig ->
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.SIGNATURE,
+                        Icons.Default.Verified,
+                        AppleGreen,
+                        TintGreen,
+                        "${sig.size}"
+                    )
+                )
+            }
+            attr.peInfo?.let { pe ->
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.PE,
+                        Icons.Default.Code,
+                        AppleBlue,
+                        TintBlue,
+                        "${pe.size}"
+                    )
+                )
+            }
+            attr.exiftool?.let { ex ->
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.EXIF,
+                        Icons.Default.Description,
+                        AmoledTextSecondary,
+                        AmoledSurfaceHigh,
+                        "${ex.size}"
+                    )
+                )
+            }
+            if (extraAttributes.isNotEmpty()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.ADDITIONAL,
+                        Icons.Default.DataObject,
+                        AmoledTextSecondary,
+                        AmoledSurfaceHigh,
+                        "${extraAttributes.size}"
+                    )
+                )
+            }
+        }
+    }
+
+    val listState = rememberLazyListState()
+
+    CompositionLocalProvider(LocalShowHelp provides showHelp) {
+        AnimatedContent(
+            targetState = activeSubPage,
+            transitionSpec = { subPageTransition(forward = targetState != null) },
+            label = "resultsSubPage"
+        ) { currentSub ->
+            if (currentSub == null) {
+                Scaffold(
+                    containerColor = AmoledBlack,
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    "Analysis report",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = AmoledTextPrimary
+                                )
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = onBackClick) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = AmoledTextPrimary
+                                    )
+                                }
+                            },
+                            actions = {
+                                Row(
+                                    modifier = Modifier.padding(end = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (onRefreshClick != null) {
+                                        TopBarCircleAction(
+                                            icon = Icons.Default.Refresh,
+                                            contentDescription = "Refresh from VirusTotal",
+                                            tint = AmoledTextPrimary,
+                                            onClick = onRefreshClick
+                                        )
+                                    }
+                                    TopBarCircleAction(
+                                        icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        contentDescription = if (isSaved) "Remove from saved" else "Save scan",
+                                        tint = if (isSaved) AppleBlue else AmoledTextSecondary,
+                                        onClick = onToggleSave
+                                    )
+                                    TopBarCircleAction(
+                                        icon = Icons.Default.Share,
+                                        contentDescription = "Share",
+                                        tint = AmoledTextPrimary,
+                                        onClick = { shareReport(context, report, verdict) }
+                                    )
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = AmoledBlack,
+                                scrolledContainerColor = AmoledBlack
+                            )
                         )
                     }
-                    IconButton(onClick = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        shareReport(context, report, verdict)
-                    }) {
-                        Icon(Icons.Default.Share, contentDescription = "Share")
+                ) { innerPadding ->
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AmoledBlack)
+                            .padding(innerPadding),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 92.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item(key = "mode-toggle", contentType = "toggle") {
+                            ReportModeToggle(detailed = detailed, onChange = { detailed = it })
+                        }
+
+                        val heroTagline = attr.popularThreatClassification?.suggestedThreatLabel
+                            ?: if (stats.total > 0) "${stats.total} engines analyzed" else null
+                        item(key = "verdict-hero", contentType = "hero") {
+                            VerdictHero(
+                                verdict = verdict,
+                                style = style,
+                                malicious = stats.malicious,
+                                suspicious = stats.suspicious,
+                                total = stats.total,
+                                tagline = heroTagline
+                            )
+                        }
+
+                        item(key = "detection-breakdown", contentType = "card") {
+                            DetectionBreakdownCard(stats, e)
+                        }
+
+                        attr.popularThreatClassification?.let { threat ->
+                            item(key = "threat-classification", contentType = "card") {
+                                ThreatClassificationCard(threat)
+                            }
+                        }
+
+                        if (isUrl) {
+                            item(key = "url-info", contentType = "card") {
+                                UrlInfoCard(attr, detailed)
+                            }
+                        } else {
+                            item(key = "file-identity", contentType = "card") {
+                                FileIdentityCard(attr)
+                            }
+                        }
+
+                        item(key = "history-reputation", contentType = "card") {
+                            HistoryReputationCard(attr, e)
+                        }
+
+                        // Detailed mode grouped list of sections
+                        if (detailed && detailSections.isNotEmpty()) {
+                            item(key = "details-list", contentType = "details-list") {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        "Details",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = AmoledTextSecondary,
+                                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                                    )
+                                    GroupedListCard {
+                                        detailSections.forEachIndexed { idx, entry ->
+                                            GroupedListRow(
+                                                title = entry.subPage.title,
+                                                icon = entry.icon,
+                                                accent = entry.accent,
+                                                iconContainerColor = entry.tileColor,
+                                                trailingText = entry.hint,
+                                                onClick = { activeSubPage = entry.subPage }
+                                            )
+                                            if (idx < detailSections.lastIndex) {
+                                                GroupedListDivider()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Engine results (Quick shows detections only; Detailed shows filter + all/detections)
+                        if (detailed || detectionEngines.isNotEmpty()) {
+                            item(key = "engines-header", contentType = "engines-header") {
+                                EnginesHeader(
+                                    total = sortedEngines.size,
+                                    detections = detectionCount,
+                                    onlyDetections = onlyDetections,
+                                    onToggle = { onlyDetections = it },
+                                    showFilter = detailed
+                                )
+                            }
+
+                            items(enginesToShow, key = { it.engineName }, contentType = { "engine" }) { engine ->
+                                EngineRow(engine, e)
+                            }
+                        }
+
+                        item(key = "vt-button", contentType = "button") {
+                            FlatOutlinedButton(
+                                text = "View full report on VirusTotal",
+                                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentColor = AppleBlue,
+                                borderColor = AppleBlue.copy(alpha = 0.45f),
+                                onClick = { openVtReport(context, report) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                            )
+                        }
+
+                        item(key = "bottom-spacer", contentType = "spacer") {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
+            } else {
+                DetailSectionSubPage(
+                    subPage = currentSub,
+                    report = report,
+                    extraAttributes = extraAttributes,
+                    nonNetworkBehaviour = nonNetworkBehaviour,
+                    onBack = { activeSubPage = null }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBarCircleAction(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(36.dp),
+        shape = CircleShape,
+        color = AmoledSurface,
+        border = BorderStroke(0.5.dp, AmoledDivider)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+// ============================================================================
+//  SUB-PAGE FOR EACH DETAILED SECTION
+// ============================================================================
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailSectionSubPage(
+    subPage: DetailSubPage,
+    report: FileReportResponse,
+    extraAttributes: JsonObject,
+    nonNetworkBehaviour: JsonObject?,
+    onBack: () -> Unit
+) {
+    val attr = report.data.attributes
+    Scaffold(
+        containerColor = AmoledBlack,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        subPage.title,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = AmoledTextPrimary
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = AmoledBlack,
+                    scrolledContainerColor = AmoledBlack
                 )
             )
         }
     ) { innerPadding ->
-        CompositionLocalProvider(LocalShowHelp provides showHelp) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .background(AmoledBlack)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-                item { ReportModeToggle(detailed = detailed, onChange = { detailed = it }) }
-
-                val heroTagline = attr.popularThreatClassification?.suggestedThreatLabel
-                    ?: if (stats.total > 0) "${stats.total} engines analyzed" else null
-                item { VerdictHero(verdict, style, stats.malicious, stats.suspicious, stats.total, heroTagline) }
-
-                item { DetectionBreakdownCard(stats, e) }
-
-                attr.popularThreatClassification?.let { threat ->
-                    item { ThreatClassificationCard(threat) }
+            when (subPage) {
+                DetailSubPage.HASHES -> item { HashesCard(attr, report.data.id) }
+                DetailSubPage.ANDROID -> attr.androguard?.let { ag ->
+                    val rawAndroguard = report.data.attributesRaw["androguard"] as? JsonObject
+                    item { AndroidCard(ag, rawAndroguard) }
                 }
-
-                if (isUrl) {
-                    item { UrlInfoCard(attr, detailed) }
-                } else {
-                    item { FileIdentityCard(attr) }
+                DetailSubPage.SANDBOX -> item { SandboxCard(attr) }
+                DetailSubPage.BEHAVIOR -> nonNetworkBehaviour?.let { nonNet ->
+                    item { BehaviorAnalysisCard(nonNet, initiallyExpanded = true) }
                 }
-
-                // History & Community gehören auch in die Quick-Zusammenfassung.
-                item { HistoryReputationCard(attr, e) }
-
-                // ----- Tiefe Details nur im Detailed-Modus -----
-                if (detailed) {
-                    if (hasHashes) {
-                        item { HashesCard(attr, report.data.id) }
-                    }
-
-                    attr.androguard?.let { ag ->
-                        val rawAndroguard = report.data.attributesRaw["androguard"] as? JsonObject
-                        item { AndroidCard(ag, rawAndroguard) }
-                    }
-
-                    if (attr.sandboxVerdicts.isNotEmpty()) {
-                        item { SandboxCard(attr) }
-                    }
-
-                    val behaviourSummary = report.data.behaviourSummary
-                    if (behaviourSummary != null && behaviourSummary.isNotEmpty()) {
-                        item { BehaviorAnalysisCard(behaviourSummary) }
-                        if (hasNetworkTelemetry(behaviourSummary, report.data.relationships)) {
-                            item { NetworkAnalysisCard(behaviourSummary, report.data.relationships) }
-                        }
-                    } else if (hasNetworkTelemetry(null, report.data.relationships)) {
-                        item { NetworkAnalysisCard(null, report.data.relationships) }
-                    }
-
-                    val relationships = report.data.relationships
-                    if (relationships != null && hasAnyRelations(relationships)) {
-                        item { RelationsCard(relationships) }
-                    }
-
-                    if (attr.crowdsourcedYaraResults.isNotEmpty()) {
-                        item { YaraCard(attr) }
-                    }
-
-                    attr.signatureInfo?.let { sig ->
-                        item {
-                            SectionCard(title = "Signature info", icon = Icons.Default.Verified, accent = MaterialTheme.colorScheme.tertiary, help = Help.SIGNATURE) {
-                                JsonDetailList(sig)
-                            }
-                        }
-                    }
-
-                    attr.peInfo?.let { pe ->
-                        item {
-                            ExpandableCard(title = "PE file structure", icon = Icons.Default.Code, accent = MaterialTheme.colorScheme.secondary, help = Help.PE) {
-                                JsonDetailList(pe)
-                            }
-                        }
-                    }
-
-                    attr.exiftool?.let { ex ->
-                        item {
-                            ExpandableCard(title = "ExifTool metadata", icon = Icons.Default.Description, accent = MaterialTheme.colorScheme.secondary, help = Help.EXIF) {
-                                JsonDetailList(ex)
-                            }
-                        }
-                    }
-
-                    // Alles Übrige, was die API liefert (auch dem Modell unbekannte Felder).
-                    if (extraAttributes.isNotEmpty()) {
-                        item {
-                            ExpandableCard(
-                                title = "Additional data",
-                                icon = Icons.Default.DataObject,
-                                accent = MaterialTheme.colorScheme.secondary,
-                                badge = "${extraAttributes.size}",
-                                help = Help.ADDITIONAL
-                            ) {
-                                JsonDetailList(extraAttributes)
-                            }
-                        }
-                    }
+                DetailSubPage.NETWORK -> item {
+                    NetworkAnalysisCard(report.data.behaviourSummary, report.data.relationships, initiallyExpanded = true)
                 }
-
-                // ----- Engine-Ergebnisse (in Quick nur, wenn es Detektionen gibt) -----
-                if (detailed || detectionEngines.isNotEmpty()) {
+                DetailSubPage.RELATIONS -> report.data.relationships?.let { rel ->
+                    item { RelationsCard(rel, initiallyExpanded = true) }
+                }
+                DetailSubPage.YARA -> item { YaraCard(attr) }
+                DetailSubPage.SIGNATURE -> attr.signatureInfo?.let { sig ->
                     item {
-                        EnginesHeader(
-                            total = sortedEngines.size,
-                            detections = detectionCount,
-                            onlyDetections = onlyDetections,
-                            onToggle = { onlyDetections = it },
-                            showFilter = detailed
-                        )
-                    }
-
-                    items(enginesToShow, key = { it.engineName }, contentType = { "engine" }) { engine ->
-                        EngineRow(engine, e)
+                        SectionCard(
+                            title = "Signature info",
+                            icon = Icons.Default.Verified,
+                            accent = AppleGreen,
+                            iconContainerColor = TintGreen,
+                            help = Help.SIGNATURE
+                        ) {
+                            JsonDetailList(sig)
+                        }
                     }
                 }
-
-                item {
-                    GradientButton(
-                        text = "View full report on VirusTotal",
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
-                        onClick = { openVtReport(context, report) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                    )
+                DetailSubPage.PE -> attr.peInfo?.let { pe ->
+                    item {
+                        SectionCard(
+                            title = "PE file structure",
+                            icon = Icons.Default.Code,
+                            accent = AppleBlue,
+                            iconContainerColor = TintBlue,
+                            help = Help.PE
+                        ) {
+                            JsonDetailList(pe)
+                        }
+                    }
                 }
-
-                item { Spacer(Modifier.height(8.dp)) }
+                DetailSubPage.EXIF -> attr.exiftool?.let { ex ->
+                    item {
+                        SectionCard(
+                            title = "ExifTool metadata",
+                            icon = Icons.Default.Description,
+                            accent = AmoledTextSecondary,
+                            iconContainerColor = AmoledSurfaceHigh,
+                            help = Help.EXIF
+                        ) {
+                            JsonDetailList(ex)
+                        }
+                    }
+                }
+                DetailSubPage.ADDITIONAL -> item {
+                    SectionCard(
+                        title = "Additional data",
+                        subtitle = "${extraAttributes.size} fields",
+                        icon = Icons.Default.DataObject,
+                        accent = AmoledTextSecondary,
+                        iconContainerColor = AmoledSurfaceHigh,
+                        help = Help.ADDITIONAL
+                    ) {
+                        JsonDetailList(extraAttributes)
+                    }
+                }
             }
         }
     }
 }
 
 // ============================================================================
-//  ANZEIGEMODUS – Quick vs. Detailed
+//  QUICK / DETAILED SEGMENTED CONTROL
 // ============================================================================
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReportModeToggle(detailed: Boolean, onChange: (Boolean) -> Unit) {
-    val view = LocalView.current
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        SegmentedButton(
-            selected = !detailed,
-            onClick = {
-                triggerHaptic(view, HapticType.CLICK)
-                onChange(false)
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-        ) { Text("Quick") }
-        SegmentedButton(
-            selected = detailed,
-            onClick = {
-                triggerHaptic(view, HapticType.CLICK)
-                onChange(true)
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-        ) { Text("Detailed") }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = AmoledSurface,
+        border = BorderStroke(0.5.dp, AmoledDivider)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SegmentOption(
+                label = "Quick",
+                selected = !detailed,
+                onClick = { onChange(false) },
+                modifier = Modifier.weight(1f)
+            )
+            SegmentOption(
+                label = "Detailed",
+                selected = detailed,
+                onClick = { onChange(true) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) AmoledSurfaceHigh else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (selected) AmoledTextPrimary else AmoledTextSecondary
+        )
     }
 }
 
 // ============================================================================
-//  HERO – Animierter Verdikt-Block
+//  HERO – Flat AMOLED Verdict Card with Colored Ring
 // ============================================================================
 @Composable
 private fun VerdictHero(
@@ -524,49 +919,42 @@ private fun VerdictHero(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = style.container
+        shape = VetoShapes.HeroCard,
+        color = AmoledSurface
     ) {
-        Box {
-            // Dekoratives Cookie-Siegel im Hintergrund
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp)
-                    .size(96.dp)
-                    .clip(CookieShape(scallops = 12, amplitude = 0.06f))
-                    .background(style.onContainer.copy(alpha = 0.06f))
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 32.dp, horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                VerdictGauge(verdict, style, malicious, suspicious, total)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 28.dp, horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            VerdictGauge(verdict, style, malicious, suspicious, total)
 
-                Text(
-                    text = style.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Black,
-                    color = style.onContainer,
-                    textAlign = TextAlign.Center
+            Text(
+                text = style.title,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Medium,
+                color = AmoledTextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = style.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = AmoledTextSecondary,
+                textAlign = TextAlign.Center
+            )
+            if (tagline != null) {
+                Pill(
+                    text = tagline,
+                    container = style.container,
+                    content = style.color,
+                    icon = if (verdict == Verdict.MALICIOUS || verdict == Verdict.SUSPICIOUS) {
+                        Icons.Default.BugReport
+                    } else {
+                        Icons.Default.Verified
+                    }
                 )
-                Text(
-                    text = style.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = style.onContainer.copy(alpha = 0.82f),
-                    textAlign = TextAlign.Center
-                )
-                if (tagline != null) {
-                    Pill(
-                        text = tagline,
-                        container = style.onContainer.copy(alpha = 0.14f),
-                        content = style.onContainer,
-                        icon = if (verdict == Verdict.MALICIOUS || verdict == Verdict.SUSPICIOUS) Icons.Default.BugReport else Icons.Default.Verified
-                    )
-                }
             }
         }
     }
@@ -592,89 +980,77 @@ private fun VerdictGauge(
         animMal.animateTo(maliciousFraction, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessVeryLow))
     }
 
-    // Pulsierender Glow
-    val infinite = rememberInfiniteTransition(label = "glow")
-    val glow by infinite.animateFloat(
-        initialValue = 0.92f, targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "glowScale"
-    )
-
-    val trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+    val trackColor = AmoledSurfaceHigh
     val isSafe = verdict == Verdict.SAFE
-    val warnColor = MaterialTheme.expressive.warning
-    val glowBrush = remember(style.color) {
-        Brush.radialGradient(colors = listOf(style.color.copy(alpha = 0.30f), Color.Transparent))
-    }
+    val warnColor = AppleOrange
 
-    Box(modifier = Modifier.size(216.dp), contentAlignment = Alignment.Center) {
-        // Glow-Hintergrund (Cookie-Form, charakteristisch für Expressive)
-        Box(
-            modifier = Modifier
-                .size(150.dp)
-                // graphicsLayer statt scale(): animierter Glow nur in der Draw-Phase
-                .graphicsLayer { scaleX = glow; scaleY = glow }
-                .clip(CookieShape(scallops = 14, amplitude = 0.05f))
-                .background(glowBrush)
-        )
-
-        androidx.compose.foundation.Canvas(modifier = Modifier.size(190.dp)) {
-            val stroke = 20.dp.toPx()
-            // Hintergrundring
-            drawCircle(color = trackColor, radius = (size.minDimension - stroke) / 2, style = Stroke(width = stroke))
+    Box(modifier = Modifier.size(188.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(176.dp)) {
+            val stroke = 14.dp.toPx()
+            drawCircle(
+                color = trackColor,
+                radius = (size.minDimension - stroke) / 2,
+                style = Stroke(width = stroke)
+            )
             if (isSafe) {
                 drawArc(
-                    color = style.color, startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                    color = style.color,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
             } else if (verdict != Verdict.UNKNOWN) {
-                // Verdächtig-Segment (hinter dem schädlichen)
                 if (animSus.value > 0f) {
                     drawArc(
-                        color = warnColor, startAngle = -90f + animMal.value * 360f,
-                        sweepAngle = (animSus.value * 360f).coerceAtLeast(6f), useCenter = false,
+                        color = warnColor,
+                        startAngle = -90f + animMal.value * 360f,
+                        sweepAngle = (animSus.value * 360f).coerceAtLeast(6f),
+                        useCenter = false,
                         style = Stroke(width = stroke, cap = StrokeCap.Round)
                     )
                 }
-                // Schädlich-Segment
-                drawArc(
-                    color = style.color, startAngle = -90f,
-                    sweepAngle = (animMal.value * 360f).coerceAtLeast(if (malicious > 0) 8f else 0f),
-                    useCenter = false, style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
+                if (malicious > 0) {
+                    drawArc(
+                        color = style.color,
+                        startAngle = -90f,
+                        sweepAngle = (animMal.value * 360f).coerceAtLeast(8f),
+                        useCenter = false,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(style.icon, contentDescription = null, tint = style.color, modifier = Modifier.size(40.dp))
+            Icon(style.icon, contentDescription = null, tint = style.color, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(4.dp))
-            if (isSafe) {
-                Text("100%", fontSize = 30.sp, fontWeight = FontWeight.Black, color = style.onContainer)
-                Text("undetected", style = MaterialTheme.typography.labelMedium, color = style.onContainer.copy(alpha = 0.7f))
-            } else if (verdict == Verdict.UNKNOWN) {
-                Text("–", fontSize = 34.sp, fontWeight = FontWeight.Black, color = style.onContainer)
+            if (verdict == Verdict.UNKNOWN) {
+                Text("–", fontSize = 30.sp, fontWeight = FontWeight.Medium, color = AmoledTextPrimary)
             } else {
                 Row(verticalAlignment = Alignment.Bottom) {
                     AnimatedCounter(
-                        target = if (malicious > 0) malicious else suspicious,
-                        color = style.onContainer,
-                        fontSize = 36.sp
+                        target = malicious,
+                        color = AmoledTextPrimary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 30.sp
                     )
                     Text(
                         " / $total",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = style.onContainer.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = AmoledTextSecondary,
+                        modifier = Modifier.padding(bottom = 3.dp)
                     )
                 }
-                Text("detections", style = MaterialTheme.typography.labelMedium, color = style.onContainer.copy(alpha = 0.7f))
+                Text("detections", style = MaterialTheme.typography.labelSmall, color = AmoledTextSecondary)
             }
         }
     }
 }
 
 // ============================================================================
-//  ERKENNUNGS-AUFSCHLÜSSELUNG
+//  DETECTION OVERVIEW
 // ============================================================================
 @Composable
 private fun DetectionBreakdownCard(
@@ -685,14 +1061,15 @@ private fun DetectionBreakdownCard(
         title = "Detection overview",
         subtitle = "${stats.total} engines weighed in",
         icon = Icons.Default.Insights,
-        accent = MaterialTheme.colorScheme.primary,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
         help = Help.DETECTION
     ) {
         val total = stats.total
         StatBar("Malicious", stats.malicious, total, e.danger)
         StatBar("Suspicious", stats.suspicious, total, e.warning)
         StatBar("Harmless", stats.harmless, total, e.safe)
-        StatBar("Undetected", stats.undetected, total, MaterialTheme.colorScheme.outline)
+        StatBar("Undetected", stats.undetected, total, AmoledTextMuted)
         if (stats.typeUnsupported > 0 || stats.timeout > 0 || stats.failure > 0 || stats.confirmedTimeout > 0) {
             Spacer(Modifier.height(2.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -707,22 +1084,22 @@ private fun DetectionBreakdownCard(
 @Composable
 private fun MiniStat(label: String, value: Int) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest
+        shape = VetoShapes.IconTile,
+        color = AmoledSurfaceHigh
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("$value", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$value", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelLarge, color = AmoledTextPrimary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = AmoledTextSecondary)
         }
     }
 }
 
 // ============================================================================
-//  BEDROHUNGS-KLASSIFIZIERUNG
+//  THREAT CLASSIFICATION
 // ============================================================================
 @Composable
 private fun ThreatClassificationCard(
@@ -731,62 +1108,64 @@ private fun ThreatClassificationCard(
     SectionCard(
         title = "Threat classification",
         icon = Icons.Default.BugReport,
-        accent = MaterialTheme.expressive.danger,
+        accent = AppleRed,
+        iconContainerColor = TintRed,
         help = Help.THREAT
     ) {
         threat.suggestedThreatLabel?.let { label ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.expressive.dangerContainer
+                shape = VetoShapes.Input,
+                color = TintRed
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.Gavel, contentDescription = null, tint = MaterialTheme.expressive.onDangerContainer)
+                    Icon(Icons.Default.Gavel, contentDescription = null, tint = AppleRed)
                     Column {
-                        Text("Suggested label", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.expressive.onDangerContainer.copy(alpha = 0.8f))
+                        Text("Suggested label", style = MaterialTheme.typography.labelMedium, color = AppleRed.copy(alpha = 0.85f))
                         Text(
                             label,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.expressive.onDangerContainer
+                            color = AppleRed
                         )
                     }
                 }
             }
         }
         if (threat.popularThreatCategory.isNotEmpty()) {
-            Text("Categories", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Categories", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             TagFlow(
                 tags = threat.popularThreatCategory.map { "${it.value} (${it.count})" },
-                container = MaterialTheme.expressive.dangerContainer,
-                content = MaterialTheme.expressive.onDangerContainer
+                container = TintRed,
+                content = AppleRed
             )
         }
         if (threat.popularThreatName.isNotEmpty()) {
-            Text("Family names", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Family names", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             TagFlow(
                 tags = threat.popularThreatName.map { "${it.value} (${it.count})" },
-                container = MaterialTheme.colorScheme.secondaryContainer,
-                content = MaterialTheme.colorScheme.onSecondaryContainer
+                container = AmoledSurfaceHigh,
+                content = AmoledTextPrimary
             )
         }
     }
 }
 
 // ============================================================================
-//  DATEI-IDENTITÄT
+//  FILE IDENTITY
 // ============================================================================
 @Composable
 private fun FileIdentityCard(attr: ReportAttributes) {
     SectionCard(
         title = "File identity",
         icon = Icons.Default.Description,
-        accent = MaterialTheme.colorScheme.secondary,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
         help = Help.FILE_IDENTITY
     ) {
         attr.meaningfulName?.let { KeyValueRow("Name", it) }
@@ -800,39 +1179,47 @@ private fun FileIdentityCard(attr: ReportAttributes) {
             TagFlow(attr.typeTags)
         }
         if (attr.tags.isNotEmpty()) {
-            Text("Tags", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Tags", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             TagFlow(
                 attr.tags,
-                container = MaterialTheme.colorScheme.tertiaryContainer,
-                content = MaterialTheme.colorScheme.onTertiaryContainer
+                container = TintBlue,
+                content = AppleBlue
             )
         }
         if (attr.trid.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
-            Text("TrID analysis", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("TrID analysis", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             attr.trid.take(5).forEach { trid ->
-                StatBar(trid.fileType, trid.probability.toInt(), 100, MaterialTheme.colorScheme.secondary)
+                StatBar(trid.fileType, trid.probability.toInt(), 100, AppleBlue)
             }
         }
         if (attr.names.size > 1) {
             Spacer(Modifier.height(2.dp))
-            Text("Other known names (${attr.names.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Other known names (${attr.names.size})", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             attr.names.take(8).forEach { name ->
-                Text("• $name", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "• $name",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = AmoledTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
 }
 
 // ============================================================================
-//  URL-INFO (für /urls Berichte)
+//  URL DETAILS
 // ============================================================================
 @Composable
 private fun UrlInfoCard(attr: ReportAttributes, detailed: Boolean) {
     SectionCard(
         title = "URL details",
         icon = Icons.Default.Link,
-        accent = MaterialTheme.colorScheme.primary,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
         help = Help.URL
     ) {
         attr.url?.let { CopyableField("URL", it) }
@@ -843,46 +1230,62 @@ private fun UrlInfoCard(attr: ReportAttributes, detailed: Boolean) {
 
         val categories = remember(attr.categories) { attr.categories.values.distinct() }
         if (categories.isNotEmpty()) {
-            Text("Categories", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Categories", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             TagFlow(
                 tags = categories,
-                container = MaterialTheme.colorScheme.secondaryContainer,
-                content = MaterialTheme.colorScheme.onSecondaryContainer
+                container = AmoledSurfaceHigh,
+                content = AmoledTextPrimary
             )
         }
         if (attr.threatNames.isNotEmpty()) {
-            Text("Threat names", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Threat names", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             TagFlow(
                 tags = attr.threatNames,
-                container = MaterialTheme.expressive.dangerContainer,
-                content = MaterialTheme.expressive.onDangerContainer
+                container = TintRed,
+                content = AppleRed
             )
         }
     }
 
     if (detailed && attr.redirectionChain.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         ExpandableCard(
             title = "Redirection chain",
             icon = Icons.AutoMirrored.Filled.AltRoute,
-            accent = MaterialTheme.colorScheme.secondary,
+            accent = AppleBlue,
+            iconContainerColor = TintBlue,
             badge = "${attr.redirectionChain.size}"
         ) {
             attr.redirectionChain.forEach { link ->
-                Text("• $link", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "• $link",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = AmoledTextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
     if (detailed && attr.outgoingLinks.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         ExpandableCard(
             title = "Outgoing links",
             icon = Icons.Default.Language,
-            accent = MaterialTheme.colorScheme.secondary,
+            accent = AppleBlue,
+            iconContainerColor = TintBlue,
             badge = "${attr.outgoingLinks.size}"
         ) {
             attr.outgoingLinks.take(40).forEach { link ->
-                Text("• $link", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "• $link",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = AmoledTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -897,7 +1300,8 @@ private fun HashesCard(attr: ReportAttributes, fallbackSha256: String) {
         title = "Hashes & signatures",
         subtitle = "Tap any value to copy",
         icon = Icons.Default.Fingerprint,
-        accent = MaterialTheme.colorScheme.primary,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
         help = Help.HASHES
     ) {
         CopyableField("SHA-256", attr.sha256 ?: fallbackSha256)
@@ -912,14 +1316,15 @@ private fun HashesCard(attr: ReportAttributes, fallbackSha256: String) {
 }
 
 // ============================================================================
-//  HISTORIE & REPUTATION
+//  HISTORY & COMMUNITY
 // ============================================================================
 @Composable
 private fun HistoryReputationCard(attr: ReportAttributes, e: ExpressiveColors) {
     SectionCard(
         title = "History & community",
         icon = Icons.Default.CalendarMonth,
-        accent = MaterialTheme.colorScheme.tertiary,
+        accent = ApplePurple,
+        iconContainerColor = TintPurple,
         help = Help.HISTORY
     ) {
         attr.firstSubmissionDate?.let { KeyValueRow("First seen", formatEpochSeconds(it)) }
@@ -929,13 +1334,13 @@ private fun HistoryReputationCard(attr: ReportAttributes, e: ExpressiveColors) {
         attr.timesSubmitted?.let { KeyValueRow("Times submitted", "$it×") }
         attr.uniqueSources?.let { KeyValueRow("Unique sources", "$it") }
         attr.reputation?.let {
-            val repColor = if (it < 0) e.danger else if (it > 0) e.safe else MaterialTheme.colorScheme.onSurface
+            val repColor = if (it < 0) e.danger else if (it > 0) e.safe else AmoledTextPrimary
             KeyValueRow("Reputation", "$it", repColor)
         }
 
         attr.totalVotes?.let { votes ->
             Spacer(Modifier.height(4.dp))
-            Text("Community votes", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Community votes", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 VoteChip(Icons.Default.ThumbUp, votes.harmless, "Harmless", e.safe, e.safeContainer, e.onSafeContainer)
                 VoteChip(Icons.Default.ThumbDown, votes.malicious, "Malicious", e.danger, e.dangerContainer, e.onDangerContainer)
@@ -946,27 +1351,31 @@ private fun HistoryReputationCard(attr: ReportAttributes, e: ExpressiveColors) {
 
 @Composable
 private fun VoteChip(icon: ImageVector, count: Int, label: String, accent: Color, container: Color, onContainer: Color) {
-    Surface(shape = MaterialTheme.shapes.medium, color = container) {
+    Surface(shape = VetoShapes.Input, color = container) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-            Text("$count", fontWeight = FontWeight.Black, color = onContainer)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = onContainer.copy(alpha = 0.8f))
+            Text("$count", fontWeight = FontWeight.Medium, color = onContainer)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = onContainer.copy(alpha = 0.85f))
         }
     }
 }
 
 // ============================================================================
-//  ANDROID / APK
+//  ANDROID / APK SUB-PAGE CONTENT
 // ============================================================================
 private val HANDLED_ANDROGUARD_KEYS = setOf(
     "Package", "main_activity", "internal_version", "MinSdkVersion", "TargetSdkVersion",
     "Activities", "Services", "Receivers", "Providers", "Libraries",
     "Permissions", "RiskIndicator", "certificate"
 )
+
+private enum class AndroidGroupKey {
+    RISK, PERMISSIONS, ACTIVITIES, SERVICES, RECEIVERS, PROVIDERS, LIBRARIES, CERTIFICATE, EXTRA
+}
 
 @Composable
 private fun AndroidCard(ag: AndroguardInfo, rawAndroguard: JsonObject? = null) {
@@ -984,7 +1393,8 @@ private fun AndroidCard(ag: AndroguardInfo, rawAndroguard: JsonObject? = null) {
         title = "Android app analysis",
         subtitle = "Androguard",
         icon = Icons.Default.Android,
-        accent = MaterialTheme.colorScheme.primary,
+        accent = AppleGreen,
+        iconContainerColor = TintGreen,
         help = Help.ANDROID
     ) {
         ag.packageName?.let { KeyValueRow("Package", it) }
@@ -994,63 +1404,117 @@ private fun AndroidCard(ag: AndroguardInfo, rawAndroguard: JsonObject? = null) {
         ag.targetSdkVersion.asDisplayString()?.let { KeyValueRow("Target SDK", it) }
     }
 
-    Spacer(Modifier.height(16.dp))
-
-    ag.riskIndicator?.takeIf { it.isNotEmpty() }?.let { risk ->
-        ExpandableCard(
-            title = "Android risk indicators",
-            icon = Icons.Default.Warning,
-            accent = MaterialTheme.expressive.danger,
-            badge = "${risk.size}"
-        ) {
-            JsonDetailList(risk)
+    val sections = remember(ag, permissionKeys, sensitiveCount, extraAndroguard) {
+        buildList {
+            ag.riskIndicator?.takeIf { it.isNotEmpty() }?.let { risk ->
+                add(AndroidGroupKey.RISK to "${risk.size}")
+            }
+            if (permissionKeys.isNotEmpty()) {
+                val badgeText = if (sensitiveCount > 0) {
+                    "$sensitiveCount sensitive / ${permissionKeys.size}"
+                } else {
+                    "${permissionKeys.size}"
+                }
+                add(AndroidGroupKey.PERMISSIONS to badgeText)
+            }
+            if (ag.activities.isNotEmpty()) add(AndroidGroupKey.ACTIVITIES to "${ag.activities.size}")
+            if (ag.services.isNotEmpty()) add(AndroidGroupKey.SERVICES to "${ag.services.size}")
+            if (ag.receivers.isNotEmpty()) add(AndroidGroupKey.RECEIVERS to "${ag.receivers.size}")
+            if (ag.providers.isNotEmpty()) add(AndroidGroupKey.PROVIDERS to "${ag.providers.size}")
+            if (ag.libraries.isNotEmpty()) add(AndroidGroupKey.LIBRARIES to "${ag.libraries.size}")
+            ag.certificate?.let { add(AndroidGroupKey.CERTIFICATE to "${it.size}") }
+            extraAndroguard?.let { add(AndroidGroupKey.EXTRA to "${it.size}") }
         }
-        Spacer(Modifier.height(16.dp))
     }
 
-    if (permissionKeys.isNotEmpty()) {
-        val badgeText = if (sensitiveCount > 0) {
-            "$sensitiveCount sensitive / ${permissionKeys.size}"
-        } else {
-            "${permissionKeys.size}"
-        }
-        ExpandableCard(
-            title = "Permission analysis",
-            icon = Icons.Default.Key,
-            accent = MaterialTheme.expressive.warning,
-            badge = badgeText,
-            help = Help.PERMISSIONS
-        ) {
-            permissionKeys.forEach { perm ->
-                PermissionRow(perm, ag.permissions?.get(perm))
+    if (sections.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        var expandedKey by remember { mutableStateOf<AndroidGroupKey?>(null) }
+
+        GroupedListCard {
+            sections.forEachIndexed { idx, (key, countText) ->
+                val isExpanded = expandedKey == key
+                val rotation by animateFloatAsState(if (isExpanded) 180f else 0f, label = "agChevron")
+                val (label, icon, accent, tileBg) = when (key) {
+                    AndroidGroupKey.RISK -> Quadruple("Android risk indicators", Icons.Default.Warning, AppleRed, TintRed)
+                    AndroidGroupKey.PERMISSIONS -> Quadruple("Permission analysis", Icons.Default.Key, AppleOrange, TintOrange)
+                    AndroidGroupKey.ACTIVITIES -> Quadruple("Activities", Icons.Default.Apps, AppleBlue, TintBlue)
+                    AndroidGroupKey.SERVICES -> Quadruple("Services", Icons.Default.Science, AppleBlue, TintBlue)
+                    AndroidGroupKey.RECEIVERS -> Quadruple("Receivers", Icons.Default.Policy, AppleBlue, TintBlue)
+                    AndroidGroupKey.PROVIDERS -> Quadruple("Providers", Icons.AutoMirrored.Filled.Article, AppleBlue, TintBlue)
+                    AndroidGroupKey.LIBRARIES -> Quadruple("Libraries", Icons.Default.Code, AppleBlue, TintBlue)
+                    AndroidGroupKey.CERTIFICATE -> Quadruple("Certificate", Icons.Default.Verified, ApplePurple, TintPurple)
+                    AndroidGroupKey.EXTRA -> Quadruple("More Androguard details", Icons.Default.DataObject, AmoledTextSecondary, AmoledSurfaceHigh)
+                }
+
+                GroupedListRow(
+                    title = label,
+                    icon = icon,
+                    accent = accent,
+                    iconContainerColor = tileBg,
+                    trailingText = countText,
+                    trailingChevron = Icons.Default.KeyboardArrowDown,
+                    chevronRotation = rotation,
+                    onClick = { expandedKey = if (isExpanded) null else key }
+                )
+
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, end = 18.dp, bottom = 14.dp, top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when (key) {
+                            AndroidGroupKey.RISK -> ag.riskIndicator?.let { JsonDetailList(it) }
+                            AndroidGroupKey.PERMISSIONS -> {
+                                if (LocalShowHelp.current) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        HelpIcon(Help.PERMISSIONS)
+                                    }
+                                }
+                                permissionKeys.forEach { perm ->
+                                    PermissionRow(perm, ag.permissions?.get(perm))
+                                }
+                            }
+                            AndroidGroupKey.ACTIVITIES -> ag.activities.forEach { ComponentLine(it) }
+                            AndroidGroupKey.SERVICES -> ag.services.forEach { ComponentLine(it) }
+                            AndroidGroupKey.RECEIVERS -> ag.receivers.forEach { ComponentLine(it) }
+                            AndroidGroupKey.PROVIDERS -> ag.providers.forEach { ComponentLine(it) }
+                            AndroidGroupKey.LIBRARIES -> ag.libraries.forEach { ComponentLine(it) }
+                            AndroidGroupKey.CERTIFICATE -> ag.certificate?.let { JsonDetailList(it) }
+                            AndroidGroupKey.EXTRA -> extraAndroguard?.let { JsonDetailList(it) }
+                        }
+                    }
+                }
+
+                if (idx < sections.lastIndex) {
+                    GroupedListDivider()
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
     }
+}
 
-    AppComponentSection("Activities", Icons.Default.Apps, ag.activities)
-    AppComponentSection("Services", Icons.Default.Science, ag.services)
-    AppComponentSection("Receivers", Icons.Default.Policy, ag.receivers)
-    AppComponentSection("Providers", Icons.AutoMirrored.Filled.Article, ag.providers)
-    if (ag.libraries.isNotEmpty()) AppComponentSection("Libraries", Icons.Default.Code, ag.libraries)
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
-    ag.certificate?.let { cert ->
-        ExpandableCard(title = "Certificate", icon = Icons.Default.Verified, accent = MaterialTheme.colorScheme.tertiary) {
-            JsonDetailList(cert)
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-
-    extraAndroguard?.let { extra ->
-        ExpandableCard(
-            title = "More Androguard details",
-            icon = Icons.Default.DataObject,
-            accent = MaterialTheme.colorScheme.secondary,
-            badge = "${extra.size}"
-        ) {
-            JsonDetailList(extra)
-        }
-    }
+@Composable
+private fun ComponentLine(item: String) {
+    Text(
+        "• $item",
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = FontFamily.Monospace,
+        color = AmoledTextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 private fun isSensitiveAndroidPermission(perm: String, meta: JsonElement?): Boolean {
@@ -1076,32 +1540,23 @@ private fun PermissionRow(perm: String, meta: JsonElement? = null) {
     val permType = metaObj?.get("permission_type")?.asDisplayString()?.takeIf { it.isNotBlank() }
     val shortDesc = metaObj?.get("short_description")?.asDisplayString()?.takeIf { it.isNotBlank() }
     val dangerous = isSensitiveAndroidPermission(perm, meta)
-    val accent = if (dangerous) MaterialTheme.expressive.danger else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = if (dangerous) AppleRed else AmoledTextSecondary
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(
             if (dangerous) Icons.Default.Warning else Icons.Default.Lock,
-            contentDescription = null, tint = accent, modifier = Modifier.size(16.dp)
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(16.dp)
         )
         Column {
             val titleText = if (permType != null) "$short ($permType)" else short
-            Text(titleText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(perm, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(titleText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = AmoledTextPrimary)
+            Text(perm, style = MaterialTheme.typography.labelSmall, color = AmoledTextSecondary, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
             shortDesc?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, style = MaterialTheme.typography.labelSmall, color = AmoledTextSecondary)
             }
         }
     }
-}
-
-@Composable
-private fun AppComponentSection(title: String, icon: ImageVector, items: List<String>) {
-    if (items.isEmpty()) return
-    ExpandableCard(title = title, icon = icon, accent = MaterialTheme.colorScheme.secondary, badge = "${items.size}") {
-        items.forEach { item ->
-            Text("• $item", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-    Spacer(Modifier.height(16.dp))
 }
 
 // ============================================================================
@@ -1112,34 +1567,44 @@ private fun SandboxCard(attr: ReportAttributes) {
     SectionCard(
         title = "Sandbox verdicts",
         icon = Icons.Default.Science,
-        accent = MaterialTheme.colorScheme.secondary,
+        accent = ApplePurple,
+        iconContainerColor = TintPurple,
         help = Help.SANDBOX
     ) {
         attr.sandboxVerdicts.forEach { (_, v) ->
             val malicious = v.category?.contains("malicious", true) == true
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = if (malicious) MaterialTheme.expressive.dangerContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+                shape = VetoShapes.Input,
+                color = if (malicious) TintRed else AmoledSurfaceHigh
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(
                             if (malicious) Icons.Default.GppBad else Icons.Default.GppGood,
                             contentDescription = null,
-                            tint = if (malicious) MaterialTheme.expressive.danger else MaterialTheme.expressive.safe,
+                            tint = if (malicious) AppleRed else AppleGreen,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(v.sandboxName ?: "Sandbox", fontWeight = FontWeight.Bold)
+                        Text(v.sandboxName ?: "Sandbox", fontWeight = FontWeight.Medium, color = AmoledTextPrimary)
                         v.category?.let {
-                            Pill(it, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                            Pill(it, AmoledSurface, AmoledTextSecondary)
                         }
                     }
                     if (v.malwareNames.isNotEmpty()) {
-                        Text(v.malwareNames.joinToString(", "), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Text(
+                            v.malwareNames.joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = AmoledTextPrimary
+                        )
                     }
                     if (v.malwareClassification.isNotEmpty()) {
-                        Text("Classification: ${v.malwareClassification.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Classification: ${v.malwareClassification.joinToString(", ")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmoledTextSecondary
+                        )
                     }
                 }
             }
@@ -1158,19 +1623,6 @@ private val NETWORK_BEHAVIOR_KEYS = setOf(
 private val NETWORK_RELATION_KEYS = setOf(
     "contacted_domains", "contacted_ips", "contacted_urls"
 )
-
-private fun hasNetworkTelemetry(behaviour: JsonObject?, relationships: JsonObject?): Boolean {
-    val hasBehaviourNet = behaviour?.entries?.any { (k, v) ->
-        k in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v)
-    } == true
-    val hasRelNet = relationships?.entries?.any { (k, v) ->
-        k in NETWORK_RELATION_KEYS && relationItems(v).isNotEmpty()
-    } == true
-    return hasBehaviourNet || hasRelNet
-}
-
-private fun hasAnyRelations(relationships: JsonObject): Boolean =
-    relationships.entries.any { (_, v) -> relationItems(v).isNotEmpty() }
 
 private fun isJsonElementEmpty(el: JsonElement): Boolean = when (el) {
     is JsonNull -> true
@@ -1199,7 +1651,7 @@ private fun relationItems(relElement: JsonElement): List<String> {
 }
 
 @Composable
-private fun BehaviorAnalysisCard(behaviourSummary: JsonObject) {
+private fun BehaviorAnalysisCard(behaviourSummary: JsonObject, initiallyExpanded: Boolean = false) {
     val nonNetwork = remember(behaviourSummary) {
         JsonObject(
             behaviourSummary.filter { (k, v) ->
@@ -1211,8 +1663,10 @@ private fun BehaviorAnalysisCard(behaviourSummary: JsonObject) {
     ExpandableCard(
         title = "Behavior analysis",
         icon = Icons.Default.BugReport,
-        accent = MaterialTheme.colorScheme.secondary,
+        accent = AppleOrange,
+        iconContainerColor = TintOrange,
         badge = "${nonNetwork.size}",
+        initiallyExpanded = initiallyExpanded,
         help = Help.BEHAVIOR
     ) {
         JsonDetailList(nonNetwork)
@@ -1220,7 +1674,11 @@ private fun BehaviorAnalysisCard(behaviourSummary: JsonObject) {
 }
 
 @Composable
-private fun NetworkAnalysisCard(behaviourSummary: JsonObject?, relationships: JsonObject?) {
+private fun NetworkAnalysisCard(
+    behaviourSummary: JsonObject?,
+    relationships: JsonObject?,
+    initiallyExpanded: Boolean = false
+) {
     val netBehaviour = remember(behaviourSummary) {
         behaviourSummary
             ?.filter { (k, v) -> k in NETWORK_BEHAVIOR_KEYS && !isJsonElementEmpty(v) }
@@ -1239,14 +1697,16 @@ private fun NetworkAnalysisCard(behaviourSummary: JsonObject?, relationships: Js
     ExpandableCard(
         title = "Network analysis",
         icon = Icons.Default.Language,
-        accent = MaterialTheme.colorScheme.primary,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
         badge = "$totalGroups",
+        initiallyExpanded = initiallyExpanded,
         help = Help.NETWORK
     ) {
         netRelations.forEach { (key, items) ->
             JsonGroupLabel("${prettifyKey(key)} (${items.size})")
             items.take(30).forEach { entry ->
-                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = AmoledTextPrimary)
             }
             if (items.size > 30) {
                 KeyValueRow("", "+${items.size - 30} more")
@@ -1257,7 +1717,7 @@ private fun NetworkAnalysisCard(behaviourSummary: JsonObject?, relationships: Js
 }
 
 @Composable
-private fun RelationsCard(relationships: JsonObject) {
+private fun RelationsCard(relationships: JsonObject, initiallyExpanded: Boolean = false) {
     val nonEmpty = remember(relationships) {
         relationships.entries
             .mapNotNull { (k, v) ->
@@ -1269,14 +1729,16 @@ private fun RelationsCard(relationships: JsonObject) {
     ExpandableCard(
         title = "Relations",
         icon = Icons.Default.Link,
-        accent = MaterialTheme.colorScheme.tertiary,
+        accent = ApplePurple,
+        iconContainerColor = TintPurple,
         badge = "${nonEmpty.size}",
+        initiallyExpanded = initiallyExpanded,
         help = Help.RELATIONS
     ) {
         nonEmpty.forEach { (key, items) ->
             JsonGroupLabel("${prettifyKey(key)} (${items.size})")
             items.take(30).forEach { entry ->
-                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = AmoledTextPrimary)
             }
             if (items.size > 30) {
                 KeyValueRow("", "+${items.size - 30} more")
@@ -1294,22 +1756,35 @@ private fun YaraCard(attr: ReportAttributes) {
         title = "Crowdsourced YARA",
         subtitle = "${attr.crowdsourcedYaraResults.size} rules matched",
         icon = Icons.Default.Security,
-        accent = MaterialTheme.expressive.warning,
+        accent = AppleOrange,
+        iconContainerColor = TintOrange,
         help = Help.YARA
     ) {
         attr.crowdsourcedYaraResults.forEach { yara ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest
+                shape = VetoShapes.Input,
+                color = AmoledSurfaceHigh
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(yara.ruleName ?: "Rule", fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    yara.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text(
+                        yara.ruleName ?: "Rule",
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        color = AmoledTextPrimary
+                    )
+                    yara.description?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = AmoledTextSecondary)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        yara.rulesetName?.let { Pill(it, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer) }
+                        yara.rulesetName?.let { Pill(it, AmoledSurface, AmoledTextPrimary) }
                         yara.author?.let {
-                            Text("by $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                            Text(
+                                "by $it",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AmoledTextSecondary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
                         }
                     }
                 }
@@ -1321,7 +1796,6 @@ private fun YaraCard(attr: ReportAttributes) {
 // ============================================================================
 //  ENGINES
 // ============================================================================
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EnginesHeader(
     total: Int,
@@ -1330,40 +1804,56 @@ private fun EnginesHeader(
     onToggle: (Boolean) -> Unit,
     showFilter: Boolean
 ) {
-    val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
         SectionHeader(
             title = "Engine results",
             subtitle = "$total security vendors · $detections detections",
             icon = Icons.Default.Shield,
-            accent = MaterialTheme.colorScheme.primary,
+            accent = AppleBlue,
+            iconContainerColor = TintBlue,
             help = Help.ENGINES
         )
-        if (showFilter) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !onlyDetections,
-                onClick = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    onToggle(false)
-                },
-                label = { Text("All ($total)") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+        if (showFilter) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !onlyDetections,
+                    onClick = { onToggle(false) },
+                    label = { Text("All ($total)", fontWeight = FontWeight.Medium) },
+                    shape = RoundedCornerShape(50),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = AmoledSurface,
+                        labelColor = AmoledTextSecondary,
+                        selectedContainerColor = AmoledTextPrimary,
+                        selectedLabelColor = AmoledBlack
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = !onlyDetections,
+                        borderColor = AmoledDivider,
+                        selectedBorderColor = AmoledTextPrimary,
+                        borderWidth = 0.5.dp
+                    )
                 )
-            )
-            FilterChip(
-                selected = onlyDetections,
-                onClick = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    onToggle(true)
-                },
-                label = { Text("Detections ($detections)") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.expressive.dangerContainer,
-                    selectedLabelColor = MaterialTheme.expressive.onDangerContainer
+                FilterChip(
+                    selected = onlyDetections,
+                    onClick = { onToggle(true) },
+                    label = { Text("Detections ($detections)", fontWeight = FontWeight.Medium) },
+                    shape = RoundedCornerShape(50),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = AmoledSurface,
+                        labelColor = AmoledTextSecondary,
+                        selectedContainerColor = AmoledTextPrimary,
+                        selectedLabelColor = AmoledBlack
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = onlyDetections,
+                        borderColor = AmoledDivider,
+                        selectedBorderColor = AmoledTextPrimary,
+                        borderWidth = 0.5.dp
+                    )
                 )
-            )
+            }
         }
     }
 }
@@ -1373,15 +1863,15 @@ private fun EngineRow(engine: EngineResult, e: ExpressiveColors) {
     val isMalicious = engine.category == "malicious"
     val isSuspicious = engine.category == "suspicious"
     val (accent, container, icon) = when {
-        isMalicious -> Triple(e.danger, e.dangerContainer.copy(alpha = 0.55f), Icons.Default.GppBad)
-        isSuspicious -> Triple(e.warning, e.warningContainer.copy(alpha = 0.55f), Icons.Default.GppMaybe)
-        engine.category == "harmless" || engine.category == "undetected" -> Triple(e.safe, MaterialTheme.colorScheme.surfaceContainerHigh, Icons.Default.CheckCircle)
-        else -> Triple(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.surfaceContainerHigh, Icons.Default.Shield)
+        isMalicious -> Triple(e.danger, TintRed, Icons.Default.GppBad)
+        isSuspicious -> Triple(e.warning, TintOrange, Icons.Default.GppMaybe)
+        engine.category == "harmless" || engine.category == "undetected" -> Triple(e.safe, AmoledSurface, Icons.Default.CheckCircle)
+        else -> Triple(AmoledTextSecondary, AmoledSurface, Icons.Default.Shield)
     }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = VetoShapes.Input,
         color = container
     ) {
         Row(
@@ -1389,9 +1879,14 @@ private fun EngineRow(engine: EngineResult, e: ExpressiveColors) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(engine.engineName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    engine.engineName,
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = AmoledTextPrimary
+                )
                 Text(
                     engine.result ?: when (engine.category) {
                         "type-unsupported" -> "File type not supported"
@@ -1400,19 +1895,19 @@ private fun EngineRow(engine: EngineResult, e: ExpressiveColors) {
                         else -> "No threat detected"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isMalicious || isSuspicious) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isMalicious || isSuspicious) accent else AmoledTextSecondary,
                     fontFamily = if (engine.result != null) FontFamily.Monospace else FontFamily.Default
                 )
             }
             engine.engineVersion?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, style = MaterialTheme.typography.labelSmall, color = AmoledTextSecondary)
             }
         }
     }
 }
 
 // ============================================================================
-//  GENERISCHE JSON-DETAIL-LISTE (für variable Strukturen)
+//  GENERIC JSON DETAIL LIST
 // ============================================================================
 private const val JSON_MAX_DEPTH = 4
 private const val JSON_MAX_KEYS = 100
@@ -1441,7 +1936,6 @@ private fun JsonNode(label: String, value: JsonElement, depth: Int) {
             val primitives = value.mapNotNull { (it as? JsonPrimitive)?.content }
             when {
                 value.isEmpty() -> KeyValueRow(label, "—")
-                // Reines Werte-Array: kompakt in einer Zeile.
                 primitives.size == value.size ->
                     KeyValueRow(label, primitives.take(12).joinToString(", ") + if (primitives.size > 12) " …" else "")
                 depth < JSON_MAX_DEPTH -> {
@@ -1477,8 +1971,8 @@ private fun JsonGroupLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold
+        color = AppleBlue,
+        fontWeight = FontWeight.Medium
     )
 }
 
@@ -1486,19 +1980,16 @@ private fun prettifyKey(key: String): String =
     key.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 // ============================================================================
-//  VIRUSTOTAL-WEBBERICHT ÖFFNEN
+//  VIRUSTOTAL WEB REPORT & SHARE
 // ============================================================================
 private fun openVtReport(context: android.content.Context, report: FileReportResponse) {
-    val type = report.data.type.ifBlank { "file" } // "file" oder "url"
+    val type = report.data.type.ifBlank { "file" }
     val webUrl = "https://www.virustotal.com/gui/$type/${report.data.id}"
     runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)))
+        context.startActivity(Intent(Intent.ACTION_VIEW, webUrl.toUri()))
     }
 }
 
-// ============================================================================
-//  TEILEN
-// ============================================================================
 private fun shareReport(context: android.content.Context, report: FileReportResponse, verdict: Verdict) {
     val attr = report.data.attributes
     val stats = attr.lastAnalysisStats
@@ -1509,7 +2000,7 @@ private fun shareReport(context: android.content.Context, report: FileReportResp
         Verdict.UNKNOWN -> "NO VERDICT"
     }
     val text = buildString {
-        appendLine("Veto: Analysis report")
+        appendLine("Sentinel: Analysis report")
         appendLine("Verdict: $verdictText")
         appendLine("Detections: ${stats.malicious} malicious / ${stats.suspicious} suspicious of ${stats.total} engines")
         attr.url?.let { appendLine("URL: $it") }

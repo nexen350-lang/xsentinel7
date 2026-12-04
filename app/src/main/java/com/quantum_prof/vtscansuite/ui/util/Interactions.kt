@@ -9,58 +9,71 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalView
 
 /**
- * Animierter Druck-Maßstab (Material-„squish"): liefert einen Skalierungswert,
- * der beim Drücken sanft einfedert. Für die [interactionSource] eines klickbaren
- * Composables (z. B. `Card(onClick=…, interactionSource=…)`).
+ * Animated press scale delivering a subtle spring compression on tap,
+ * exposed as [State] so [scaleOnPress] only invalidates the graphics layer.
+ */
+@Composable
+fun pressScaleState(
+    interactionSource: MutableInteractionSource,
+    scaleDown: Float = 0.97f
+): State<Float> {
+    val pressed by interactionSource.collectIsPressedAsState()
+    return animateFloatAsState(
+        targetValue = if (pressed) scaleDown else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "pressScale"
+    )
+}
+
+/**
+ * Animated press scale delivering a subtle spring compression on tap.
  */
 @Composable
 fun pressScale(
     interactionSource: MutableInteractionSource,
     scaleDown: Float = 0.97f
-): Float {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) scaleDown else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "pressScale"
-    )
-    return scale
-}
+): Float = pressScaleState(interactionSource, scaleDown).value
 
-/** Bequemer Modifier für Skalierung anhand des [pressScale]-Werts. */
+/** Convenience modifier applying [pressScaleState] in the graphics layer without recomposing. */
+fun Modifier.scaleOnPress(scale: State<Float>): Modifier =
+    graphicsLayer {
+        val s = scale.value
+        scaleX = s
+        scaleY = s
+    }
+
+/** Convenience modifier applying [pressScale] in the graphics layer. */
 fun Modifier.scaleOnPress(scale: Float): Modifier =
     graphicsLayer { scaleX = scale; scaleY = scale }
 
 /**
- * Vollständiges Touch-Feedback in einem Modifier: M3-Ripple (Indication),
- * einfederndes Drücken UND haptisches Feedback. Für Boxen/Surfaces, die zuvor
- * mit `.clip(shape)` beschnitten wurden, damit der Ripple der Form folgt.
+ * Touch feedback modifier with ripple indication and press scale (without tap haptics).
  */
 @Composable
 fun Modifier.bounceClick(
     onClick: () -> Unit,
     enabled: Boolean = true,
-    haptic: HapticType = HapticType.CLICK,
     scaleDown: Float = 0.97f
 ): Modifier {
-    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
-    val scale = pressScale(interactionSource, scaleDown)
+    val scale = pressScaleState(interactionSource, scaleDown)
     return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .scaleOnPress(scale)
         .clickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
             enabled = enabled
         ) {
-            triggerHaptic(view, haptic)
             onClick()
         }
 }

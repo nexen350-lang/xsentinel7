@@ -34,6 +34,7 @@ output.json
 *.jks
 *.keystore
 *.signing/
+!app/sentinel-backup-release.p12
 
 # F-Droid & Gradle-Wrapper (Wichtig: JAR im Wrapper erlauben!)
 *.jar

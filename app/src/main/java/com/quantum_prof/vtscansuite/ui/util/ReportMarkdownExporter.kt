@@ -47,7 +47,12 @@ object ReportMarkdownExporter {
     private val HANDLED_ANDROGUARD_KEYS = setOf(
         "Package", "main_activity", "internal_version", "MinSdkVersion", "TargetSdkVersion",
         "Activities", "Services", "Receivers", "Providers", "Libraries",
-        "Permissions", "RiskIndicator", "certificate"
+        "Permissions", "RiskIndicator", "certificate",
+        "permission_details", "Permission_details", "PermissionDetails"
+    )
+
+    private val NOISE_RAW_KEYS = setOf(
+        "filecondis", "rawmd5", "dhash", "contenthash"
     )
 
     private val HANDLED_ATTR_KEYS = setOf(
@@ -67,8 +72,37 @@ object ReportMarkdownExporter {
         "redirection_chain", "outgoing_links", "threat_names"
     ) + STATIC_EXTRA_KEYS + NETWORK_ATTR_KEYS + BEHAVIOR_EXTRA_KEYS
 
+    private val reportDateFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
+
     private val exportDateFormatter: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.US)
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z", Locale.US)
+
+    private val KEY_PERMISSION_PRIORITY = listOf(
+        "SYSTEM_ALERT_WINDOW",
+        "BIND_ACCESSIBILITY_SERVICE",
+        "REQUEST_INSTALL_PACKAGES",
+        "READ_CONTACTS",
+        "WRITE_CONTACTS",
+        "READ_PHONE_STATE",
+        "READ_PHONE_NUMBERS",
+        "QUERY_ALL_PACKAGES",
+        "RECORD_AUDIO",
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "READ_SMS",
+        "SEND_SMS",
+        "RECEIVE_SMS",
+        "CALL_PHONE",
+        "READ_CALL_LOG",
+        "MANAGE_EXTERNAL_STORAGE",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+    )
+
+    private const val UNKNOWN_ANDROID_REF_DESC = "Unknown permission from android reference"
 
     fun buildMarkdown(
         report: FileReportResponse,
@@ -133,7 +167,11 @@ object ReportMarkdownExporter {
         }
         sb.appendLine()
 
-        // 4. Threat Classification
+        // 4. Key Findings (right after Overall Verdict so the AI sees top signals first)
+        val rawAndroguard = rawAttrs["androguard"] as? JsonObject
+        appendKeyFindingsSection(sb, report, verdictLabel, rawAndroguard)
+
+        // 5. Threat Classification
         attr.popularThreatClassification?.let { threat ->
             val hasThreatDetails = !threat.suggestedThreatLabel.isNullOrBlank() ||
                 threat.popularThreatCategory.isNotEmpty() ||
@@ -160,7 +198,7 @@ object ReportMarkdownExporter {
             }
         }
 
-        // 5. History & Community Reputation
+        // 6. History & Community Reputation
         val hasHistory = attr.firstSubmissionDate != null || attr.lastSubmissionDate != null ||
             attr.lastAnalysisDate != null || attr.creationDate != null ||
             attr.timesSubmitted != null || attr.uniqueSources != null ||
@@ -168,10 +206,10 @@ object ReportMarkdownExporter {
         if (hasHistory) {
             sb.appendLine("## History & Community Reputation")
             sb.appendLine()
-            attr.firstSubmissionDate?.let { sb.appendLine("- **First Seen:** ${formatEpochSeconds(it)}") }
-            attr.lastSubmissionDate?.let { sb.appendLine("- **Last Submitted:** ${formatEpochSeconds(it)}") }
-            attr.lastAnalysisDate?.let { sb.appendLine("- **Last Analysis:** ${formatEpochSeconds(it)}") }
-            attr.creationDate?.let { sb.appendLine("- **Creation Date:** ${formatEpochSeconds(it)}") }
+            attr.firstSubmissionDate?.let { sb.appendLine("- **First Seen:** ${formatReportEpochSeconds(it)}") }
+            attr.lastSubmissionDate?.let { sb.appendLine("- **Last Submitted:** ${formatReportEpochSeconds(it)}") }
+            attr.lastAnalysisDate?.let { sb.appendLine("- **Last Analysis:** ${formatReportEpochSeconds(it)}") }
+            attr.creationDate?.let { sb.appendLine("- **Creation Date:** ${formatReportEpochSeconds(it)}") }
             attr.timesSubmitted?.let { sb.appendLine("- **Times Submitted:** ${it}x") }
             attr.uniqueSources?.let { sb.appendLine("- **Unique Sources:** $it") }
             attr.reputation?.let {
@@ -184,35 +222,34 @@ object ReportMarkdownExporter {
             sb.appendLine()
         }
 
-        // 6. Static Analysis (Identity, Hashes, Signature, PE/ELF/Mach-O, ExifTool, Bundle, YARA)
+        // 7. Static Analysis (Identity, Hashes, Signature, PE/ELF/Mach-O, ExifTool, Bundle, YARA)
         appendStaticAnalysisSection(sb, report, isUrl)
 
-        // 7. Android Analysis & 8. Permission Analysis
+        // 8. Android Analysis & 9. Permission Analysis
         attr.androguard?.let { ag ->
-            val rawAndroguard = rawAttrs["androguard"] as? JsonObject
             appendAndroidAnalysisSection(sb, ag, rawAndroguard)
-            appendPermissionAnalysisSection(sb, ag)
+            appendPermissionAnalysisSection(sb, ag, rawAndroguard)
         }
 
-        // 9. Behavior Analysis
+        // 10. Behavior Analysis
         appendBehaviorAnalysisSection(sb, report)
 
-        // 10. Network Analysis
+        // 11. Network Analysis
         appendNetworkAnalysisSection(sb, report, isUrl)
 
-        // 11. Relations
+        // 12. Relations
         appendRelationsSection(sb, report.data.relationships)
 
-        // 12. Remaining raw API attributes (so nothing returned by VirusTotal is ever lost)
-        val extraAttrs = JsonObject(rawAttrs.filterKeys { it !in HANDLED_ATTR_KEYS })
-        if (extraAttrs.isNotEmpty()) {
+        // 13. Remaining raw API attributes (filtered of noise, timestamps formatted consistently)
+        val filteredExtra = stripNoiseKeys(rawAttrs.filterKeys { it !in HANDLED_ATTR_KEYS })
+        if (filteredExtra.isNotEmpty()) {
             sb.appendLine("## Additional API Data")
             sb.appendLine()
-            appendJsonObjectMarkdown(sb, extraAttrs)
+            appendJsonObjectMarkdown(sb, filteredExtra)
             sb.appendLine()
         }
 
-        // 13. Engine Results (Flagged in detail + summary of the rest)
+        // 14. Engine Results (Flagged in detail + summary & name lists of remaining engines)
         val sortedEngines = attr.lastAnalysisResults.values.sortedWith(
             compareByDescending<EngineResult> { it.category == "malicious" }
                 .thenByDescending { it.category == "suspicious" }
@@ -245,21 +282,107 @@ object ReportMarkdownExporter {
         }
 
         if (remainingEngines.isNotEmpty()) {
-            val harmlessCount = remainingEngines.count { it.category == "harmless" }
-            val undetectedCount = remainingEngines.count { it.category == "undetected" }
-            val unsupportedCount = remainingEngines.count { it.category == "type-unsupported" }
-            val otherCount = remainingEngines.size - harmlessCount - undetectedCount - unsupportedCount
+            val harmlessEngines = remainingEngines.filter { it.category == "harmless" }
+            val undetectedEngines = remainingEngines.filter { it.category == "undetected" }
+            val unsupportedEngines = remainingEngines.filter { it.category == "type-unsupported" }
+            val timeoutFailureEngines = remainingEngines.filter {
+                it.category == "timeout" || it.category == "confirmed-timeout" || it.category == "failure"
+            }
+            val otherCount = remainingEngines.size -
+                harmlessEngines.size -
+                undetectedEngines.size -
+                unsupportedEngines.size
 
             sb.appendLine("### Summary of Remaining Engines (${remainingEngines.size})")
             sb.appendLine()
-            sb.appendLine("- **Harmless:** $harmlessCount")
-            sb.appendLine("- **Undetected (Clean):** $undetectedCount")
-            if (unsupportedCount > 0) sb.appendLine("- **Type Unsupported:** $unsupportedCount")
-            if (otherCount > 0) sb.appendLine("- **Timeout / Failure / Other:** $otherCount")
+            sb.appendLine("- **Harmless:** ${harmlessEngines.size}")
+            sb.appendLine("- **Undetected (Clean):** ${undetectedEngines.size}")
+            if (unsupportedEngines.isNotEmpty()) {
+                sb.appendLine("- **Type Unsupported:** ${unsupportedEngines.size}")
+            }
+            if (otherCount > 0) {
+                sb.appendLine("- **Timeout / Failure / Other:** $otherCount")
+            }
+            if (timeoutFailureEngines.isNotEmpty()) {
+                sb.appendLine(
+                    "- **Timeout / Failure Engines:** " +
+                        timeoutFailureEngines.joinToString(", ") { it.engineName }
+                )
+            }
+            if (unsupportedEngines.isNotEmpty()) {
+                sb.appendLine(
+                    "- **Type Unsupported Engines:** " +
+                        unsupportedEngines.joinToString(", ") { it.engineName }
+                )
+            }
+            if (undetectedEngines.isNotEmpty()) {
+                sb.appendLine(
+                    "- **Undetected Engines:** " +
+                        undetectedEngines.joinToString(", ") { it.engineName }
+                )
+            }
             sb.appendLine()
         }
 
         return sb.toString()
+    }
+
+    private fun appendKeyFindingsSection(
+        sb: StringBuilder,
+        report: FileReportResponse,
+        verdictLabel: String,
+        rawAndroguard: JsonObject?
+    ) {
+        val attr = report.data.attributes
+        val stats = attr.lastAnalysisStats
+        val ag = attr.androguard
+        val sensitivePerms = ag?.permissions
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { permsMap ->
+                val detailFallback = rawAndroguard?.let(::findPermissionDetailsObject)
+                permsMap.keys
+                    .filter { perm ->
+                        val meta = permsMap[perm] ?: detailFallback?.get(perm)
+                        isDangerousPermission(perm, meta)
+                    }
+                    .sortedWith(
+                        compareBy<String> { permissionPriorityIndex(it) }
+                            .thenBy { it.substringAfterLast('.') }
+                    )
+            }
+            .orEmpty()
+
+        val threatLabel = attr.popularThreatClassification?.suggestedThreatLabel?.takeIf { it.isNotBlank() }
+        val flaggedSandboxCount = attr.sandboxVerdicts.values.count {
+            it.category.equals("malicious", ignoreCase = true) ||
+                it.category.equals("suspicious", ignoreCase = true)
+        }
+
+        if (sensitivePerms.isEmpty() && threatLabel == null &&
+            stats.malicious == 0 && stats.suspicious == 0 && flaggedSandboxCount == 0
+        ) {
+            return
+        }
+
+        sb.appendLine("## Key Findings")
+        sb.appendLine()
+        sb.appendLine("- **Verdict Summary:** $verdictLabel (${stats.malicious} malicious, ${stats.suspicious} suspicious out of ${stats.total} engines)")
+        threatLabel?.let { sb.appendLine("- **Primary Threat Label:** `$it`") }
+        if (flaggedSandboxCount > 0) {
+            sb.appendLine("- **Sandbox Alerts:** $flaggedSandboxCount sandbox(es) flagged malicious/suspicious behavior")
+        }
+        if (sensitivePerms.isNotEmpty()) {
+            val topShown = sensitivePerms.take(12).joinToString(", ") { "`${it.substringAfterLast('.')}`" }
+            val extra = if (sensitivePerms.size > 12) " … (+${sensitivePerms.size - 12} more)" else ""
+            sb.appendLine("- **Top Sensitive Permissions (${sensitivePerms.size} total):** $topShown$extra")
+        }
+        sb.appendLine()
+    }
+
+    private fun permissionPriorityIndex(perm: String): Int {
+        val upper = perm.uppercase(Locale.US)
+        val idx = KEY_PERMISSION_PRIORITY.indexOfFirst { upper.contains(it) }
+        return if (idx >= 0) idx else KEY_PERMISSION_PRIORITY.size
     }
 
     private fun appendStaticAnalysisSection(
@@ -351,18 +474,15 @@ object ReportMarkdownExporter {
             sb.appendLine()
         }
 
-        attr.bundleInfo?.takeIf { it.isNotEmpty() }?.let { b ->
-            sb.appendLine("### Bundle Info")
-            sb.appendLine()
-            appendJsonObjectMarkdown(sb, b)
-            sb.appendLine()
+        attr.bundleInfo?.takeIf { it.isNotEmpty() }?.let { bundle ->
+            appendBundleInfoSection(sb, bundle)
         }
 
         if (extraStatic.isNotEmpty()) {
             sb.appendLine("### Binary Format, Packers & Static Indicators")
             sb.appendLine()
             extraStatic.forEach { (key, value) ->
-                appendJsonNode(sb, "", prettifyKey(key), value, indent = 0, depth = 0)
+                appendJsonNode(sb, "", prettifyKey(key), value, indent = 0, depth = 0, rawKey = key)
             }
             sb.appendLine()
         }
@@ -379,6 +499,45 @@ object ReportMarkdownExporter {
             }
             sb.appendLine()
         }
+    }
+
+    private fun appendBundleInfoSection(sb: StringBuilder, bundle: JsonObject) {
+        sb.appendLine("### Bundle Info")
+        sb.appendLine()
+
+        val extensionsObj = bundle["extensions"] as? JsonObject
+        val simpleEntries = bundle.filterKeys { !it.equals("extensions", ignoreCase = true) }
+        if (simpleEntries.isNotEmpty()) {
+            appendJsonObjectMarkdown(sb, JsonObject(simpleEntries))
+        }
+
+        if (extensionsObj != null && extensionsObj.isNotEmpty()) {
+            val grouped = linkedMapOf<String, Long>()
+            extensionsObj.entries.forEach { (rawExtKey, countEl) ->
+                val base = extractExtensionGroup(rawExtKey)
+                val count = (countEl as? JsonPrimitive)?.content?.toLongOrNull() ?: 1L
+                grouped[base] = (grouped[base] ?: 0L) + count
+            }
+            val sortedGroups = grouped.entries.sortedWith(
+                compareByDescending<Map.Entry<String, Long>> { it.value }
+                    .thenBy { it.key.lowercase(Locale.US) }
+            )
+            sb.appendLine("- **Extensions (${extensionsObj.size} entries in ${sortedGroups.size} groups):**")
+            sortedGroups.forEach { (group, count) ->
+                val unit = if (count == 1L) "file" else "files"
+                sb.appendLine("  - **$group:** $count $unit")
+            }
+        }
+
+        sb.appendLine()
+    }
+
+    private fun extractExtensionGroup(rawKey: String): String {
+        val trimmed = rawKey.trim()
+        val beforeSpace = trimmed.substringBefore(' ').trim()
+        val withoutHashSuffix = beforeSpace.replace(Regex("_[0-9a-fA-F]{6,}$"), "").trim()
+        val base = withoutHashSuffix.ifBlank { trimmed }
+        return base.replaceFirstChar { it.uppercase() }
     }
 
     private fun appendAndroidAnalysisSection(
@@ -411,7 +570,10 @@ object ReportMarkdownExporter {
         }
 
         val extraAndroguard = rawAndroguard
-            ?.filterKeys { it !in HANDLED_ANDROGUARD_KEYS }
+            ?.filterKeys { key ->
+                key !in HANDLED_ANDROGUARD_KEYS &&
+                    !normalizeKey(key).contains("permissiondetail")
+            }
             ?.filterValues { !isJsonEmpty(it) }
             .orEmpty()
         if (extraAndroguard.isNotEmpty()) {
@@ -429,11 +591,18 @@ object ReportMarkdownExporter {
         sb.appendLine("- **$label (${items.size}):** $shown$extra")
     }
 
-    private fun appendPermissionAnalysisSection(sb: StringBuilder, ag: AndroguardInfo) {
+    private fun appendPermissionAnalysisSection(
+        sb: StringBuilder,
+        ag: AndroguardInfo,
+        rawAndroguard: JsonObject?
+    ) {
         val permsMap = ag.permissions?.takeIf { it.isNotEmpty() } ?: return
+        val detailFallback = rawAndroguard?.let(::findPermissionDetailsObject)
         val sortedKeys = permsMap.keys.sorted()
-        val sensitive = sortedKeys.filter { key -> isDangerousPermission(key, permsMap[key]) }
-        val normal = sortedKeys.filterNot { key -> isDangerousPermission(key, permsMap[key]) }
+        val metaFor: (String) -> JsonElement? = { key -> permsMap[key] ?: detailFallback?.get(key) }
+
+        val sensitive = sortedKeys.filter { key -> isDangerousPermission(key, metaFor(key)) }
+        val normal = sortedKeys.filterNot { key -> isDangerousPermission(key, metaFor(key)) }
 
         sb.appendLine("## Permission Analysis")
         sb.appendLine()
@@ -446,7 +615,7 @@ object ReportMarkdownExporter {
             sb.appendLine("### High-Risk / Sensitive Permissions (${sensitive.size})")
             sb.appendLine()
             sensitive.forEach { perm ->
-                appendPermissionLine(sb, perm, permsMap[perm], flagged = true)
+                appendPermissionLine(sb, perm, metaFor(perm), flagged = true)
             }
             sb.appendLine()
         }
@@ -454,11 +623,34 @@ object ReportMarkdownExporter {
         if (normal.isNotEmpty()) {
             sb.appendLine("### Standard / Other Permissions (${normal.size})")
             sb.appendLine()
-            normal.forEach { perm ->
-                appendPermissionLine(sb, perm, permsMap[perm], flagged = false)
+            val (unknownRefNormal, standardWithDetails) = normal.partition { perm ->
+                isUnknownAndroidReferenceDescription(metaFor(perm))
+            }
+            standardWithDetails.forEach { perm ->
+                appendPermissionLine(sb, perm, metaFor(perm), flagged = false)
+            }
+            if (unknownRefNormal.isNotEmpty()) {
+                sb.appendLine(
+                    "- **Unknown Android-reference permissions (${unknownRefNormal.size}):** " +
+                        unknownRefNormal.joinToString(", ") { "`$it`" }
+                )
             }
             sb.appendLine()
         }
+    }
+
+    private fun findPermissionDetailsObject(rawAndroguard: JsonObject): JsonObject? {
+        return rawAndroguard.entries
+            .firstOrNull { (k, v) -> normalizeKey(k) == "permissiondetails" && v is JsonObject }
+            ?.value as? JsonObject
+    }
+
+    private fun isUnknownAndroidReferenceDescription(meta: JsonElement?): Boolean {
+        val obj = meta as? JsonObject ?: return false
+        val shortDesc = obj["short_description"]?.asDisplayString()?.trim()
+        val fullDesc = obj["full_description"]?.asDisplayString()?.trim()
+        val desc = shortDesc?.takeIf { it.isNotBlank() } ?: fullDesc?.takeIf { it.isNotBlank() }
+        return desc?.equals(UNKNOWN_ANDROID_REF_DESC, ignoreCase = true) == true
     }
 
     private fun appendPermissionLine(
@@ -572,7 +764,7 @@ object ReportMarkdownExporter {
             sb.appendLine("### Sigma & IDS Rule Matches")
             sb.appendLine()
             extraBehaviourAttrs.forEach { (key, value) ->
-                appendJsonNode(sb, "", prettifyKey(key), value, indent = 0, depth = 0)
+                appendJsonNode(sb, "", prettifyKey(key), value, indent = 0, depth = 0, rawKey = key)
             }
             sb.appendLine()
         }
@@ -635,7 +827,7 @@ object ReportMarkdownExporter {
         }
 
         extraNetworkAttrs.forEach { (key, value) ->
-            appendJsonNode(sb, "", prettifyKey(key), value, indent = 0, depth = 0)
+            appendJsonNode(sb, "", prettifyKey(key), value, indent = 0, depth = 0, rawKey = key)
         }
 
         if (netRelations.isNotEmpty()) {
@@ -720,7 +912,7 @@ object ReportMarkdownExporter {
             .trim('_', '.')
             .take(40)
             .ifBlank { "scan" }
-        return "veto-report-$clean.md"
+        return "sentinel-report-$clean.md"
     }
 
     fun writeMarkdownToUri(context: Context, uri: Uri, markdown: String): Result<Unit> = runCatching {
@@ -746,7 +938,7 @@ object ReportMarkdownExporter {
         )
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/markdown"
-            putExtra(Intent.EXTRA_SUBJECT, "Veto Analysis Report: ${label.ifBlank { report.data.id }}")
+            putExtra(Intent.EXTRA_SUBJECT, "Sentinel Analysis Report: ${label.ifBlank { report.data.id }}")
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -769,6 +961,83 @@ object ReportMarkdownExporter {
             perm.contains("BOOT_COMPLETED", true) || perm.contains("PACKAGE_USAGE_STATS", true)
     }
 
+    private fun normalizeKey(key: String): String =
+        key.lowercase(Locale.US).replace("_", "").replace("-", "").replace(" ", "")
+
+    private fun stripNoiseKeys(map: Map<String, JsonElement>): JsonObject {
+        val cleaned = linkedMapOf<String, JsonElement>()
+        map.forEach { (key, value) ->
+            if (normalizeKey(key) in NOISE_RAW_KEYS) return@forEach
+            val stripped = stripNoiseElement(value)
+            if (!isJsonEmpty(stripped)) {
+                cleaned[key] = stripped
+            }
+        }
+        return JsonObject(cleaned)
+    }
+
+    private fun stripNoiseElement(el: JsonElement): JsonElement = when (el) {
+        is JsonObject -> stripNoiseKeys(el)
+        is JsonArray -> JsonArray(el.map { stripNoiseElement(it) }.filterNot { isJsonEmpty(it) })
+        else -> el
+    }
+
+    private fun formatReportEpochSeconds(seconds: Long?): String {
+        if (seconds == null || seconds <= 0) return "—"
+        return runCatching {
+            Instant.ofEpochSecond(seconds)
+                .atZone(ZoneId.systemDefault())
+                .format(reportDateFormatter)
+        }.getOrDefault("—")
+    }
+
+    private fun isTimestampKey(rawKey: String): Boolean {
+        if (rawKey.isBlank()) return false
+        val lower = rawKey.lowercase(Locale.US)
+        if (lower.contains("size") || lower.contains("count") || lower.contains("version") ||
+            lower.contains("port") || lower.contains("code") || lower.contains("length")
+        ) {
+            return false
+        }
+        return lower.endsWith("_date") || lower.endsWith("_time") || lower.endsWith("_at") ||
+            lower.contains("timestamp") || lower.contains("datetime") ||
+            lower == "date" || lower == "time" ||
+            lower.contains("modified") || lower.contains("created") ||
+            lower.contains("submitted") || lower.contains("first_seen") || lower.contains("last_seen")
+    }
+
+    private fun formatTimestampPrimitiveIfApplicable(rawKey: String, value: JsonPrimitive): String? {
+        val text = value.content.trim()
+        if (text.isEmpty()) return null
+
+        val numeric = text.toLongOrNull()
+        if (numeric != null && isTimestampKey(rawKey)) {
+            val epochSeconds = when {
+                numeric in 100_000_000L..9_999_999_999L -> numeric
+                numeric in 100_000_000_000L..9_999_999_999_999L -> numeric / 1000L
+                else -> null
+            }
+            if (epochSeconds != null) {
+                return formatReportEpochSeconds(epochSeconds)
+            }
+        }
+
+        if (isTimestampKey(rawKey)) {
+            runCatching {
+                return Instant.parse(text)
+                    .atZone(ZoneId.systemDefault())
+                    .format(reportDateFormatter)
+            }
+            val isoPrefix = Regex("""^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?.*$""")
+                .matchEntire(text)
+            if (isoPrefix != null) {
+                return "${isoPrefix.groupValues[1]} ${isoPrefix.groupValues[2]}"
+            }
+        }
+
+        return null
+    }
+
     private fun isJsonEmpty(el: JsonElement): Boolean = when (el) {
         is JsonNull -> true
         is JsonArray -> el.isEmpty()
@@ -788,7 +1057,7 @@ object ReportMarkdownExporter {
         val pad = "  ".repeat(indent)
         val maxKeys = 300
         obj.entries.take(maxKeys).forEach { (key, value) ->
-            appendJsonNode(sb, pad, prettifyKey(key), value, indent, depth)
+            appendJsonNode(sb, pad, prettifyKey(key), value, indent, depth, rawKey = key)
         }
         if (obj.size > maxKeys) {
             sb.appendLine("$pad- … (+${obj.size - maxKeys} more fields)")
@@ -801,13 +1070,15 @@ object ReportMarkdownExporter {
         label: String,
         value: JsonElement,
         indent: Int,
-        depth: Int
+        depth: Int,
+        rawKey: String = ""
     ) {
         when (value) {
             is JsonNull -> sb.appendLine("$pad- **$label:** —")
             is JsonPrimitive -> {
-                val text = value.content.ifBlank { "—" }
-                sb.appendLine("$pad- **$label:** $text")
+                val formatted = formatTimestampPrimitiveIfApplicable(rawKey, value)
+                    ?: value.content.ifBlank { "—" }
+                sb.appendLine("$pad- **$label:** $formatted")
             }
             is JsonArray -> {
                 val primitives = value.mapNotNull { (it as? JsonPrimitive)?.content }
@@ -824,7 +1095,7 @@ object ReportMarkdownExporter {
                         val childPad = "  ".repeat(indent + 1)
                         val maxItems = 300
                         value.take(maxItems).forEachIndexed { idx, el ->
-                            appendJsonNode(sb, childPad, "#${idx + 1}", el, indent + 1, depth + 1)
+                            appendJsonNode(sb, childPad, "#${idx + 1}", el, indent + 1, depth + 1, rawKey = rawKey)
                         }
                         if (value.size > maxItems) {
                             sb.appendLine("$childPad- … (+${value.size - maxItems} more)")

@@ -3,7 +3,6 @@ package com.quantum_prof.vtscansuite.domain.usecase
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -45,35 +44,41 @@ class ExtractApkUseCase @Inject constructor(
         hideWebApks: Boolean = true
     ): List<InstalledApp> {
         val pm = context.packageManager
-        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        val result = mutableListOf<InstalledApp>()
+        val packages = pm.getInstalledPackages(0)
+        val result = ArrayList<InstalledApp>(packages.size)
 
-        for (appInfo in apps) {
+        for (packageInfo in packages) {
+            val appInfo = packageInfo.applicationInfo ?: continue
             val isSystem = appInfo.isSystemApp()
             if (isSystem && !includeSystem) continue
 
-            val isWebApk = isWebApk(appInfo.packageName)
+            val packageName = packageInfo.packageName
+            val isWebApk = isWebApk(packageName)
             if (isWebApk && hideWebApks) continue
 
-            val apkFile = File(appInfo.sourceDir)
+            val sourceDir = appInfo.sourceDir ?: continue
+            val apkFile = File(sourceDir)
             if (!apkFile.exists() || !apkFile.canRead()) continue
 
-            val packageInfo = runCatching { pm.getPackageInfo(appInfo.packageName, 0) }.getOrNull()
             result.add(
                 InstalledApp(
                     name = runCatching { pm.getApplicationLabel(appInfo).toString() }
-                        .getOrDefault(appInfo.packageName),
-                    packageName = appInfo.packageName,
+                        .getOrDefault(packageName),
+                    packageName = packageName,
                     apkFile = apkFile,
                     isSystem = isSystem,
                     isWebApk = isWebApk,
-                    versionName = packageInfo?.versionName,
-                    versionCode = packageInfo?.longVersionCode ?: 0L,
+                    versionName = packageInfo.versionName,
+                    versionCode = packageInfo.longVersionCode,
                     apkSize = apkFile.length()
                 )
             )
         }
-        return result.sortedWith(compareBy({ it.isSystem }, { it.name.lowercase() }))
+        result.sortWith(
+            compareBy<InstalledApp> { it.isSystem }
+                .thenComparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+        )
+        return result
     }
 
     /**

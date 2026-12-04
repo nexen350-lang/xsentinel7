@@ -157,7 +157,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const screenTitle =
     currentScreen === 'Home'
-      ? 'Veto'
+      ? 'Sentinel'
       : currentScreen === 'UrlScan'
         ? 'Link Scanner'
         : currentScreen === 'CustomFileScan'
@@ -420,7 +420,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </h2>
             <p className="text-sm text-[var(--vt-on-surface-variant)] leading-relaxed">
               Only SHA-256 hashes are sent to VirusTotal — no files are uploaded. To respect the
-              free-tier limit (4 lookups/min, 500/day), Veto waits 16 seconds between requests and
+              free-tier limit (4 lookups/min, 500/day), Sentinel waits 16 seconds between requests and
               checks up to 100 items per run.
             </p>
             <div className="text-xs font-mono text-[var(--vt-on-surface-variant)] bg-[var(--vt-surface-low)] p-3 rounded-xl border border-[var(--vt-outline-variant)]/60 tabular-nums">

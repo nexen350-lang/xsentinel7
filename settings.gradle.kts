@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VTScan"
+rootProject.name = "Sentinel"
 include(":app")
  

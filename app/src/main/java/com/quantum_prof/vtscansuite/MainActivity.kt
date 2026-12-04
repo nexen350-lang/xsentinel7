@@ -33,6 +33,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.ui.components.DraggableAiFloatingButton
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardScreen
@@ -134,6 +138,10 @@ class MainActivity : ComponentActivity() {
                         else -> TopScreen.Dashboard
                     }
 
+                    val savedScanIds = remember(savedScans) {
+                        savedScans.mapTo(HashSet(savedScans.size)) { it.id }
+                    }
+
                     Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = topScreen,
@@ -149,7 +157,7 @@ class MainActivity : ComponentActivity() {
                             )
                             is TopScreen.Results -> ResultsScreen(
                                 report = screen.report,
-                                isSaved = savedScans.any { it.id == screen.report.data.id },
+                                isSaved = screen.report.data.id in savedScanIds,
                                 onToggleSave = { viewModel.toggleSave(screen.report, screen.label) },
                                 onBackClick = {
                                     activeReport = null
@@ -168,6 +176,7 @@ class MainActivity : ComponentActivity() {
                                 apiKeySaved = apiKey.isNotEmpty(),
                                 savedScans = savedScans,
                                 onAppSelected = { app -> viewModel.scanApp(app) },
+                                peekIcon = viewModel.peekAppIcon,
                                 loadIcon = viewModel.loadAppIcon,
                                 hideWebApks = hideWebApks,
                                 onSetHideWebApks = { viewModel.setHideWebApks(it) },
@@ -178,6 +187,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSavedScan = { saved -> viewModel.openSavedScan(saved) },
                                 onDeleteSavedScan = { saved -> viewModel.deleteSavedScan(saved) },
                                 onClearSavedScans = { viewModel.clearSavedScans() },
+                                onRescanSavedScan = { saved -> viewModel.refreshReport(saved.report, saved.label) },
                                 onNavigateToResults = { r, label ->
                                     activeReport = r
                                     activeLabel = label
@@ -220,15 +230,20 @@ class MainActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             } else {
-                                val md = ReportMarkdownExporter.buildMarkdown(
-                                    report = exportTarget,
-                                    label = exportLabel,
-                                    aiPrompt = aiPrompt
-                                )
-                                pendingExportMarkdown = md
-                                exportMarkdownLauncher.launch(
-                                    ReportMarkdownExporter.suggestedFilename(exportTarget, exportLabel)
-                                )
+                                val target = exportTarget
+                                val labelSnapshot = exportLabel
+                                val promptSnapshot = aiPrompt
+                                lifecycleScope.launch {
+                                    val (md, filename) = withContext(Dispatchers.Default) {
+                                        ReportMarkdownExporter.buildMarkdown(
+                                            report = target,
+                                            label = labelSnapshot,
+                                            aiPrompt = promptSnapshot
+                                        ) to ReportMarkdownExporter.suggestedFilename(target, labelSnapshot)
+                                    }
+                                    pendingExportMarkdown = md
+                                    exportMarkdownLauncher.launch(filename)
+                                }
                             }
                         },
                         onShareReport = {
@@ -239,22 +254,32 @@ class MainActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             } else {
-                                val md = ReportMarkdownExporter.buildMarkdown(
-                                    report = exportTarget,
-                                    label = exportLabel,
-                                    aiPrompt = aiPrompt
-                                )
-                                ReportMarkdownExporter.shareMarkdownFile(
-                                    context = context,
-                                    report = exportTarget,
-                                    label = exportLabel,
-                                    markdown = md
-                                ).onFailure { err ->
-                                    Toast.makeText(
-                                        context,
-                                        err.message ?: "Failed to share report",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                val target = exportTarget
+                                val labelSnapshot = exportLabel
+                                val promptSnapshot = aiPrompt
+                                lifecycleScope.launch {
+                                    val result = withContext(Dispatchers.Default) {
+                                        val md = ReportMarkdownExporter.buildMarkdown(
+                                            report = target,
+                                            label = labelSnapshot,
+                                            aiPrompt = promptSnapshot
+                                        )
+                                        withContext(Dispatchers.IO) {
+                                            ReportMarkdownExporter.shareMarkdownFile(
+                                                context = context,
+                                                report = target,
+                                                label = labelSnapshot,
+                                                markdown = md
+                                            )
+                                        }
+                                    }
+                                    result.onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            err.message ?: "Failed to share report",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                             }
                         }

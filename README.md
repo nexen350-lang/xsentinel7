@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/store/svg/feature-graphic.svg" width="100%" alt="Veto, the open source VirusTotal client"/>
+<img src="docs/store/svg/feature-graphic.svg" width="100%" alt="Sentinel, the open source VirusTotal client"/>
 
-# Veto
+# Sentinel
 
 ### An open source VirusTotal client for Android
 
@@ -23,9 +23,9 @@ Free and open source. Bring your own VirusTotal API key to scan files, links, an
 
 </div>
 
-## What is Veto?
+## What is Sentinel?
 
-Veto is an Android client for VirusTotal. Submit a file, a link, or an installed application to view real-time analysis results. The application displays a clear report ranging from a single unified verdict to the complete set of fields returned by the service.
+Sentinel is an Android client for VirusTotal. Submit a file, a link, or an installed application to view real-time analysis results. The application displays a clear report ranging from a single unified verdict to the complete set of fields returned by the service.
 
 The project is free and open source, containing no user accounts, tracking systems, or advertising. Because users supply their own VirusTotal API key, all scans run directly under their personal account without being routed through intermediate third-party servers.
 
@@ -138,7 +138,7 @@ On the initial launch, enter your VirusTotal API key in the introduction setup s
 
 ## Privacy Policy
 
-The application communicates exclusively with the VirusTotal API using the credentials you provide. Uploaded files, submitted URLs, and dynamic results are sent directly to VirusTotal's servers. The API key is stored locally on your device, encrypted with an AES-256-GCM key from the Android Keystore, and is excluded from cloud backup and device to device transfer, so it never leaves the device. HTTP logging is limited to debug builds and redacts the key header. Veto does not collect analytics data and contains no advertising SDKs.
+The application communicates exclusively with the VirusTotal API using the credentials you provide. Uploaded files, submitted URLs, and dynamic results are sent directly to VirusTotal's servers. The API key is stored locally on your device, encrypted with an AES-256-GCM key from the Android Keystore, and is excluded from cloud backup and device to device transfer, so it never leaves the device. HTTP logging is limited to debug builds and redacts the key header. Sentinel does not collect analytics data and contains no advertising SDKs.
 
 ---
 

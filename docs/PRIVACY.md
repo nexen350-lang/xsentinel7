@@ -1,14 +1,14 @@
-# Privacy Policy for Veto
+# Privacy Policy for Sentinel
 
 Last updated: 6 September 2026
 
-Veto is an open source Android app that lets you scan files, links and
+Sentinel is an open source Android app that lets you scan files, links and
 installed apps using the VirusTotal service. This policy explains what happens
 to your data.
 
 ## Summary
 
-Veto does not have its own servers, accounts, analytics or advertising.
+Sentinel does not have its own servers, accounts, analytics or advertising.
 It talks only to VirusTotal, and only when you start a scan.
 
 ## What is sent, and where
@@ -22,7 +22,7 @@ official VirusTotal API, authenticated with the API key you provide:
 
 The analysis results are returned by VirusTotal and shown in the app. This
 processing is performed by VirusTotal and is governed by the VirusTotal privacy
-policy and terms of service. Veto is not affiliated with VirusTotal.
+policy and terms of service. Sentinel is not affiliated with VirusTotal.
 
 ## What is stored on your device
 
@@ -53,7 +53,7 @@ uninstalling the app.
 
 ## Children
 
-Veto is not directed at children.
+Sentinel is not directed at children.
 
 ## Changes
 

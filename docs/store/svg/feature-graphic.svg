@@ -1,4 +1,4 @@
-<svg width="1024" height="500" viewBox="0 0 1024 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Veto, the open source VirusTotal client">
+<svg width="1024" height="500" viewBox="0 0 1024 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sentinel, the open source VirusTotal client">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1">
       <stop offset="0" stop-color="#0A0B11"/><stop offset="1" stop-color="#050609"/>
@@ -53,7 +53,7 @@
     <path d="M62 80 l10 11 21 -25" fill="none" stroke="#5B60E6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 
-  <text x="208" y="243" font-size="76" font-weight="800" fill="#F5F6FB" letter-spacing="-1.5">Veto</text>
+  <text x="208" y="243" font-size="76" font-weight="800" fill="#F5F6FB" letter-spacing="-1.5">Sentinel</text>
   <text x="211" y="288" font-size="23" font-weight="500" fill="#878DA4">The open source VirusTotal client</text>
 
   <ellipse cx="686" cy="470" rx="120" ry="20" fill="url(#shadow)"/>

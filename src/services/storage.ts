@@ -1,15 +1,15 @@
 import type { AppScanRecord, CheckedPackageItem, SavedScan } from '../types/virustotal';
 
 const KEYS = {
-  API_KEY: 'veto_vt_api_key',
-  SAVED_SCANS: 'veto_saved_scans',
-  APP_RECORDS: 'veto_app_records',
-  PACKAGE_INVENTORY: 'veto_package_inventory',
-  SHOW_HELP: 'veto_show_help',
-  ASK_BEFORE_UPLOAD: 'veto_ask_before_upload',
-  THEME: 'veto_theme',
-  BUDGET_DAY: 'veto_budget_day_utc',
-  BUDGET_USED: 'veto_budget_used',
+  API_KEY: 'sentinel_vt_api_key',
+  SAVED_SCANS: 'sentinel_saved_scans',
+  APP_RECORDS: 'sentinel_app_records',
+  PACKAGE_INVENTORY: 'sentinel_package_inventory',
+  SHOW_HELP: 'sentinel_show_help',
+  ASK_BEFORE_UPLOAD: 'sentinel_ask_before_upload',
+  THEME: 'sentinel_theme',
+  BUDGET_DAY: 'sentinel_budget_day_utc',
+  BUDGET_USED: 'sentinel_budget_used',
 } as const;
 
 export const DAILY_LIMIT = 500;

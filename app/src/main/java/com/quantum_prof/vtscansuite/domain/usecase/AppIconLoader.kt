@@ -25,6 +25,8 @@ class AppIconLoader @Inject constructor(
 ) {
     private val cache = LruCache<String, ImageBitmap>(CACHE_ENTRIES)
 
+    fun peek(packageName: String): ImageBitmap? = cache.get(packageName)
+
     suspend fun load(packageName: String): ImageBitmap? {
         cache.get(packageName)?.let { return it }
         val bitmap = withContext(Dispatchers.IO) {

@@ -1,52 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Aurora indigo -> violet diagonal base -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="6"
-                android:startY="2"
-                android:endX="102"
-                android:endY="106">
-                <item android:offset="0.0" android:color="#FF4A50E0" />
-                <item android:offset="0.55" android:color="#FF5436CF" />
-                <item android:offset="1.0" android:color="#FF6E2BBE" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Soft top-left glow for depth -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="32"
-                android:centerY="28"
-                android:gradientRadius="78">
-                <item android:offset="0.0" android:color="#807C82FF" />
-                <item android:offset="1.0" android:color="#007C82FF" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Subtle bottom-right magenta bloom -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="92"
-                android:centerY="98"
-                android:gradientRadius="62">
-                <item android:offset="0.0" android:color="#66A23BE8" />
-                <item android:offset="1.0" android:color="#00A23BE8" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M0,0h108v108h-108z" />
 </vector>

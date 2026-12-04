@@ -57,7 +57,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         </div>
 
         <h1 className="text-4xl font-extrabold tracking-tight text-[var(--vt-on-surface)]">
-          Veto
+          Sentinel
         </h1>
         <p className="mt-2.5 text-base text-[var(--vt-on-surface-variant)] leading-relaxed">
           The open source VirusTotal client.

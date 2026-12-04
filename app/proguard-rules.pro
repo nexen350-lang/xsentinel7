@@ -19,4 +19,17 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
 -dontobfuscate
+
+# Preserve Retrofit service interface and API contracts
+-keep interface com.quantum_prof.vtscansuite.data.remote.VTScanApiService { *; }
+-keepclassmembers interface com.quantum_prof.vtscansuite.data.remote.VTScanApiService { *; }
+
+# Preserve kotlinx.serialization models, companion serializers, and custom ReportDataSerializer
+-keep,includedescriptorclasses class com.quantum_prof.vtscansuite.data.model.** { *; }
+-keepclassmembers class com.quantum_prof.vtscansuite.data.model.** { *; }
+-keepclassmembers class * {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,RuntimeVisibleTypeAnnotations

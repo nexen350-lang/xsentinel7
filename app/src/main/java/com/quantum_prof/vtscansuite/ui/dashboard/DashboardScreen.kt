@@ -9,11 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -22,39 +20,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.core.graphics.drawable.toBitmap
-import com.quantum_prof.vtscansuite.data.model.AppScanOutcome
-import com.quantum_prof.vtscansuite.data.model.AppScanRecord
-import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
-import com.quantum_prof.vtscansuite.scan.BulkCheckState
-import com.quantum_prof.vtscansuite.scan.StopReason
-import com.quantum_prof.vtscansuite.ui.components.Pill
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,26 +46,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.GppMaybe
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
@@ -92,72 +77,107 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.SavedScan
+import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.usecase.InstalledApp
 import com.quantum_prof.vtscansuite.ui.components.ExpressiveProgressBar
-import com.quantum_prof.vtscansuite.ui.components.GradientButton
-import com.quantum_prof.vtscansuite.ui.components.StaggeredReveal
+import com.quantum_prof.vtscansuite.ui.components.FlatButton
+import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
+import com.quantum_prof.vtscansuite.ui.components.Pill
 import com.quantum_prof.vtscansuite.ui.dashboard.components.ClipboardBanner
-import com.quantum_prof.vtscansuite.ui.theme.CookieShape
-import com.quantum_prof.vtscansuite.ui.theme.auroraBrush
-import com.quantum_prof.vtscansuite.ui.theme.expressive
-import com.quantum_prof.vtscansuite.ui.theme.fadeThrough
-import com.quantum_prof.vtscansuite.ui.util.HapticType
+import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
+import com.quantum_prof.vtscansuite.ui.theme.AmoledChevron
+import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
+import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
+import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
+import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
+import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
+import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
+import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.TintBlue
+import com.quantum_prof.vtscansuite.ui.theme.TintGreen
+import com.quantum_prof.vtscansuite.ui.theme.TintOrange
+import com.quantum_prof.vtscansuite.ui.theme.TintRed
+import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
+import com.quantum_prof.vtscansuite.ui.theme.subPageTransition
+import com.quantum_prof.vtscansuite.ui.theme.tabCrossfade
 import com.quantum_prof.vtscansuite.ui.util.VT_API_KEY_URL
-import com.quantum_prof.vtscansuite.ui.util.formatEpochSeconds
 import com.quantum_prof.vtscansuite.ui.util.formatFileSize
 import com.quantum_prof.vtscansuite.ui.util.openUrl
-import com.quantum_prof.vtscansuite.ui.util.pressScale
+import com.quantum_prof.vtscansuite.ui.util.pressScaleState
 import com.quantum_prof.vtscansuite.ui.util.scaleOnPress
-import com.quantum_prof.vtscansuite.ui.util.triggerHaptic
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class DashboardSubScreen {
     Home,
@@ -183,22 +203,20 @@ fun DashboardScreen(
     onOpenSavedScan: (SavedScan) -> Unit,
     onDeleteSavedScan: (SavedScan) -> Unit,
     onClearSavedScans: () -> Unit = {},
+    onRescanSavedScan: (SavedScan) -> Unit = {},
     onNavigateToResults: (FileReportResponse, String) -> Unit,
     onDismissError: () -> Unit,
     showHelp: Boolean,
     onSetShowHelp: (Boolean) -> Unit,
-    /** Gibt den Upload genau dieser einen Datei frei. */
     onConfirmUpload: () -> Unit = {},
-    /** Bricht den Scan ab, ohne die Datei hochzuladen. */
     onDeclineUpload: () -> Unit = {},
-    /** Ob vor jedem Upload zurückgefragt wird (Einstellung). */
     askBeforeUpload: Boolean = true,
     onSetAskBeforeUpload: (Boolean) -> Unit = {},
     hideWebApks: Boolean = true,
     onSetHideWebApks: (Boolean) -> Unit = {},
     webApkCount: Int = 0,
+    peekIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap? = { null },
-    /** Gemerkte Hash-Ergebnisse der installierten Apps. */
     appRecords: Map<String, AppScanRecord> = emptyMap(),
     bulkCheck: BulkCheckState = BulkCheckState.Idle,
     requestsUsedToday: Int = 0,
@@ -212,16 +230,13 @@ fun DashboardScreen(
     onSetAiPrompt: (String) -> Unit = {},
     onResetAiPrompt: () -> Unit = {}
 ) {
-    val view = LocalView.current
     var currentScreen by remember { mutableStateOf(DashboardSubScreen.Home) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
 
-    // Systemzurück auf einem Unterbildschirm -> zurück zur Startseite (App nicht schließen)
     BackHandler(enabled = currentScreen != DashboardSubScreen.Home) {
-        triggerHaptic(view, HapticType.CLICK)
         currentScreen = DashboardSubScreen.Home
     }
 
-    // Auslöser für den Sammellauf: eingeklappt, ausgeklappt, und dann die Rückfrage.
     var bulkActionExpanded by remember { mutableStateOf(false) }
     var showRunWarning by remember { mutableStateOf(false) }
     LaunchedEffect(bulkActionExpanded) {
@@ -230,7 +245,6 @@ fun DashboardScreen(
             bulkActionExpanded = false
         }
     }
-    // Verlässt man den App Scanner, hat der Auslöser dort nichts mehr zu suchen.
     LaunchedEffect(currentScreen) {
         if (currentScreen != DashboardSubScreen.InstalledApps) bulkActionExpanded = false
     }
@@ -242,69 +256,85 @@ fun DashboardScreen(
         }
     }
 
-    // Steuert, ob das Vollbild-Overlay angezeigt oder der Scan im Hintergrund läuft
     var backgrounded by remember { mutableStateOf(false) }
-    // Bei jedem neuen Scan (neue Startzeit) das Overlay wieder einblenden
     LaunchedEffect((state as? DashboardState.Loading)?.startedAt) {
         if (state is DashboardState.Loading) backgrounded = false
     }
 
-    // Navigationstrigger bei erfolgreichem Scan-Durchlauf
     LaunchedEffect(state) {
         if (state is DashboardState.Success) {
             onNavigateToResults(state.report, state.label)
         }
     }
 
+    val isTopTab = currentScreen == DashboardSubScreen.Home ||
+        currentScreen == DashboardSubScreen.SavedScans ||
+        currentScreen == DashboardSubScreen.Settings
+
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AmoledBlack)
+    ) {
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = AmoledBlack,
             topBar = {
-                CenterAlignedTopAppBar(
+                TopAppBar(
                     scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = AmoledBlack,
+                        scrolledContainerColor = AmoledBlack,
+                        titleContentColor = AmoledTextPrimary,
+                        navigationIconContentColor = AmoledTextPrimary,
+                        actionIconContentColor = AmoledTextPrimary
+                    ),
                     title = {
                         Text(
-                            when (currentScreen) {
-                                DashboardSubScreen.Home -> "Veto"
+                            text = when (currentScreen) {
+                                DashboardSubScreen.Home -> "Sentinel"
                                 DashboardSubScreen.UrlScan -> "Link Scanner"
                                 DashboardSubScreen.CustomFileScan -> "File Scanner"
                                 DashboardSubScreen.InstalledApps -> "App Scanner"
-                                DashboardSubScreen.SavedScans -> "Saved Scans"
+                                DashboardSubScreen.SavedScans -> "History"
                                 DashboardSubScreen.Settings -> "Settings"
                             },
-                            fontWeight = FontWeight.Black,
-                            style = MaterialTheme.typography.titleLarge
+                            fontSize = if (isTopTab) 26.sp else 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary
                         )
                     },
                     navigationIcon = {
-                        if (currentScreen != DashboardSubScreen.Home) {
-                            IconButton(onClick = {
-                                triggerHaptic(view, HapticType.CLICK)
-                                currentScreen = DashboardSubScreen.Home
-                            }) {
+                        if (!isTopTab) {
+                            IconButton(onClick = { currentScreen = DashboardSubScreen.Home }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                             }
                         }
                     },
                     actions = {
-                        if (currentScreen == DashboardSubScreen.Home) {
-                            IconButton(onClick = {
-                                triggerHaptic(view, HapticType.CLICK)
-                                currentScreen = DashboardSubScreen.Settings
-                            }) {
-                                Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        if (currentScreen == DashboardSubScreen.SavedScans && savedScans.isNotEmpty()) {
+                            TextButton(onClick = { showClearHistoryConfirm = true }) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = AppleRed,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Clear",
+                                    color = AppleRed,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.sp
+                                )
                             }
                         }
                         if (currentScreen == DashboardSubScreen.InstalledApps) {
-                            // Erster Tipp klappt die Beschriftung aus und erklärt damit, was
-                            // passiert; der zweite öffnet die Rückfrage. In der Leiste, damit
-                            // weder Kopfzeile noch Liste verdeckt werden.
                             BulkRunAction(
                                 expanded = bulkActionExpanded,
                                 onClick = {
-                                    triggerHaptic(view, HapticType.CLICK)
                                     if (bulkActionExpanded) {
                                         bulkActionExpanded = false
                                         showRunWarning = true
@@ -314,31 +344,37 @@ fun DashboardScreen(
                                 }
                             )
                         }
-                    },
+                    }
                 )
             }
         ) { innerPadding ->
             AnimatedContent(
                 targetState = currentScreen,
-                transitionSpec = { fadeThrough() },
+                transitionSpec = {
+                    val initialTop = initialState == DashboardSubScreen.Home ||
+                        initialState == DashboardSubScreen.SavedScans ||
+                        initialState == DashboardSubScreen.Settings
+                    val targetTop = targetState == DashboardSubScreen.Home ||
+                        targetState == DashboardSubScreen.SavedScans ||
+                        targetState == DashboardSubScreen.Settings
+                    if (initialTop && targetTop) {
+                        tabCrossfade()
+                    } else {
+                        subPageTransition(forward = targetState != DashboardSubScreen.Home)
+                    }
+                },
                 label = "subScreenNav",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) { screen ->
-                // Navigations-Routing für Sub-Screens
                 when (screen) {
                     DashboardSubScreen.Home -> HomeScreen(
                         apiKeySaved = apiKeySaved,
                         clipboardUrl = clipboardUrl,
-                        savedCount = savedScans.size,
                         requestsUsedToday = requestsUsedToday,
-                        onScanClipboard = { url ->
-                            onManualScan(url)
-                        },
-                        onNavigateTo = { screen ->
-                            currentScreen = screen
-                        }
+                        onScanClipboard = { url -> onManualScan(url) },
+                        onNavigateTo = { target -> currentScreen = target }
                     )
                     DashboardSubScreen.UrlScan -> UrlScanScreen(
                         apiKeySaved = apiKeySaved,
@@ -353,6 +389,7 @@ fun DashboardScreen(
                         appList = appList,
                         apiKeySaved = apiKeySaved,
                         onAppSelected = { onAppSelected(it) },
+                        peekIcon = peekIcon,
                         loadIcon = loadIcon,
                         records = appRecords,
                         bulkCheck = bulkCheck,
@@ -368,15 +405,12 @@ fun DashboardScreen(
                         savedScans = savedScans,
                         apiKeySaved = apiKeySaved,
                         onOpenSavedScan = { onOpenSavedScan(it) },
-                        onDeleteSavedScan = { onDeleteSavedScan(it) },
-                        onClearSavedScans = onClearSavedScans
+                        onRescanSavedScan = { onRescanSavedScan(it) },
+                        onDeleteSavedScan = { onDeleteSavedScan(it) }
                     )
                     DashboardSubScreen.Settings -> SettingsScreen(
                         apiKeySaved = apiKeySaved,
-                        onSaveApiKey = {
-                            onSaveApiKey(it)
-                            triggerHaptic(view, HapticType.SUCCESS)
-                        },
+                        onSaveApiKey = { onSaveApiKey(it) },
                         showHelp = showHelp,
                         onSetShowHelp = onSetShowHelp,
                         askBeforeUpload = askBeforeUpload,
@@ -392,62 +426,74 @@ fun DashboardScreen(
             }
         }
 
-        // 1. SATISFYING FULL SCREEN LOADING OVERLAY
+        // Centered floating capsule bottom navigation (Home, History, Settings only)
+        if (isTopTab) {
+            FloatingBottomNavBar(
+                currentScreen = currentScreen,
+                onSelect = { currentScreen = it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp)
+            )
+        }
+
+        // Clear history confirmation dialog
+        if (showClearHistoryConfirm) {
+            AlertDialog(
+                onDismissRequest = { showClearHistoryConfirm = false },
+                containerColor = AmoledSurface,
+                titleContentColor = AmoledTextPrimary,
+                textContentColor = AmoledTextSecondary,
+                icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = AppleRed) },
+                title = { Text("Clear scan history?", fontWeight = FontWeight.Medium) },
+                text = {
+                    Text(
+                        "This will remove all ${savedScans.size} saved reports from history. " +
+                            "Re-scanning those files or links afterward will query VirusTotal again."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showClearHistoryConfirm = false
+                            onClearSavedScans()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppleRed,
+                            contentColor = AmoledTextPrimary
+                        ),
+                        shape = VetoShapes.Button
+                    ) {
+                        Text("Clear all", fontWeight = FontWeight.Medium)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearHistoryConfirm = false }) {
+                        Text("Cancel", color = AmoledTextSecondary)
+                    }
+                },
+                shape = VetoShapes.HeroCard
+            )
+        }
+
+        // 1. FULL SCREEN LOADING OVERLAY
         AnimatedVisibility(
             visible = state is DashboardState.Loading && !backgrounded,
-            enter = fadeIn() + scaleIn(initialScale = 0.9f),
-            exit = fadeOut() + scaleOut(targetScale = 0.9f)
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f)
         ) {
-            val loading = state as? DashboardState.Loading
             ScanningOverlay(
-                loading = loading,
+                loading = state as? DashboardState.Loading,
                 onRunInBackground = { backgrounded = true }
             )
         }
 
-        // 1b. Minimierter Hinweis, während der Scan im Hintergrund weiterläuft
-        AnimatedVisibility(
-            visible = state is DashboardState.Loading && backgrounded,
-            enter = fadeIn() + scaleIn(initialScale = 0.8f),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            Surface(
-                onClick = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    backgrounded = false
-                },
-                modifier = Modifier.padding(20.dp),
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shadowElevation = 6.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        "Scanning in background…",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-        }
-
-        // 2b. SAMMELLAUF-RÜCKFRAGE: was er kostet, wie lange er dauert, und dass dabei
-        // nur Hashes das Gerät verlassen.
         if (showRunWarning) {
+            val estimateMinutes = ((pendingAppCount * ApiBudgetRepository.MIN_INTERVAL_MS) / 60_000L).toInt()
             BulkRunWarningDialog(
                 pendingApps = pendingAppCount,
-                estimateMinutes = ((pendingAppCount * ApiBudgetRepository.MIN_INTERVAL_MS) / 60_000L).toInt(),
+                estimateMinutes = estimateMinutes,
                 remainingRequests = ApiBudgetRepository.remaining(requestsUsedToday),
                 apiKeySaved = apiKeySaved,
                 onConfirm = {
@@ -458,30 +504,27 @@ fun DashboardScreen(
             )
         }
 
-        // 2a. UPLOAD-RÜCKFRAGE: VirusTotal kennt die Datei nicht. Ohne ausdrückliche
-        // Zustimmung verlässt sie das Gerät nicht – bei APKs fremder Entwickler ist das
-        // nicht nur Privatsache, sondern auch eine Frage der Rechte.
         if (state is DashboardState.UploadConsent) {
             val sizeText = formatFileSize(state.sizeBytes)
             AlertDialog(
-                onDismissRequest = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    onDeclineUpload()
-                },
+                onDismissRequest = onDeclineUpload,
+                containerColor = AmoledSurface,
+                titleContentColor = AmoledTextPrimary,
+                textContentColor = AmoledTextSecondary,
                 icon = {
                     Icon(
-                        imageVector = Icons.Default.CloudUpload,
+                        imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = AppleOrange
                     )
                 },
-                title = { Text("Upload to analyze?") },
+                title = {
+                    Text("Not on VirusTotal yet", fontWeight = FontWeight.Medium)
+                },
                 text = {
                     Text(
-                        buildString {
-                            append("VirusTotal has no report for ")
-                            append(state.label.ifBlank { "this file" })
-                            append(" ($sizeText), so analyzing it means uploading the whole file.\n\n")
+                        text = buildString {
+                            append("VirusTotal has no report for “${state.label}” ($sizeText), so analyzing it means uploading the whole file.\n\n")
                             if (state.isInstalledApp) {
                                 append("This APK belongs to its developer, not to you. ")
                             }
@@ -495,69 +538,159 @@ fun DashboardScreen(
                 },
                 confirmButton = {
                     Button(
-                        onClick = {
-                            triggerHaptic(view, HapticType.CLICK)
-                            onConfirmUpload()
-                        }
-                    ) { Text("Upload and scan") }
+                        onClick = onConfirmUpload,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppleBlue,
+                            contentColor = AmoledTextPrimary
+                        ),
+                        shape = VetoShapes.Button
+                    ) { Text("Upload and scan", fontWeight = FontWeight.Medium) }
                 },
                 dismissButton = {
-                    TextButton(
-                        onClick = {
-                            triggerHaptic(view, HapticType.CLICK)
-                            onDeclineUpload()
-                        }
-                    ) { Text("Don't upload") }
+                    TextButton(onClick = onDeclineUpload) {
+                        Text("Don't upload", color = AmoledTextSecondary)
+                    }
                 },
-                shape = MaterialTheme.shapes.extraLarge
+                shape = VetoShapes.HeroCard
             )
         }
 
-        // 2. ERROR STATE DIALOG (Sehr sauber & abfangbar)
         if (state is DashboardState.Error) {
             val isRateLimit = state.isRateLimit
             AlertDialog(
-                onDismissRequest = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    onDismissError()
-                },
+                onDismissRequest = onDismissError,
+                containerColor = AmoledSurface,
+                titleContentColor = AmoledTextPrimary,
+                textContentColor = AmoledTextSecondary,
                 confirmButton = {
                     Button(
-                        onClick = {
-                            triggerHaptic(view, HapticType.CLICK)
-                            onDismissError()
-                        }
+                        onClick = onDismissError,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppleBlue,
+                            contentColor = AmoledTextPrimary
+                        ),
+                        shape = VetoShapes.Button
                     ) {
-                        Text(if (isRateLimit) "OK, I'll wait" else "Got it")
+                        Text(if (isRateLimit) "OK, I'll wait" else "Got it", fontWeight = FontWeight.Medium)
                     }
                 },
                 icon = {
                     Icon(
                         imageVector = if (isRateLimit) Icons.Default.HourglassTop else Icons.Default.Warning,
                         contentDescription = null,
-                        tint = if (isRateLimit) MaterialTheme.expressive.warning else MaterialTheme.colorScheme.error
+                        tint = if (isRateLimit) AppleOrange else AppleRed
                     )
                 },
                 title = {
                     Text(
                         if (isRateLimit) "Rate limit reached" else "Scan failed",
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 },
                 text = {
-                    Text(
-                        state.errorMsg,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Text(state.errorMsg, style = MaterialTheme.typography.bodyMedium)
                 },
-                shape = MaterialTheme.shapes.extraLarge
+                shape = VetoShapes.HeroCard
             )
         }
     }
 }
 
 // ====================================================================================
-// SCANNING OVERLAY (mit Zeitschätzung & Hintergrund-Option)
+// FLOATING CAPSULE NAVIGATION BAR (Scan / History / Settings)
+// ====================================================================================
+@Composable
+private fun FloatingBottomNavBar(
+    currentScreen: DashboardSubScreen,
+    onSelect: (DashboardSubScreen) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.height(58.dp),
+        shape = RoundedCornerShape(50),
+        color = AmoledSurface,
+        border = BorderStroke(0.5.dp, AmoledDivider),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            NavCapsuleTab(
+                label = "Scan",
+                icon = Icons.Default.Shield,
+                selected = currentScreen == DashboardSubScreen.Home,
+                onClick = { onSelect(DashboardSubScreen.Home) }
+            )
+            NavCapsuleTab(
+                label = "History",
+                icon = Icons.Default.History,
+                selected = currentScreen == DashboardSubScreen.SavedScans,
+                onClick = { onSelect(DashboardSubScreen.SavedScans) }
+            )
+            NavCapsuleTab(
+                label = "Settings",
+                icon = Icons.Default.Settings,
+                selected = currentScreen == DashboardSubScreen.Settings,
+                onClick = { onSelect(DashboardSubScreen.Settings) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavCapsuleTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val scale = pressScaleState(interaction, scaleDown = 0.95f)
+    val bg = if (selected) AmoledSurfaceHigh else Color.Transparent
+    val tint = if (selected) AppleBlue else AmoledTextSecondary
+
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .scaleOnPress(scale)
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = if (selected) 16.dp else 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+            if (selected) {
+                Text(
+                    text = label,
+                    color = AppleBlue,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+// ====================================================================================
+// SCANNING OVERLAY
 // ====================================================================================
 @Composable
 private fun ScanningOverlay(
@@ -567,55 +700,46 @@ private fun ScanningOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .clickable(enabled = false) {}, // Interaktionen blockieren
+            .background(Color.Black.copy(alpha = 0.78f))
+            .clickable(enabled = false) {},
         contentAlignment = Alignment.Center
     ) {
         Card(
             modifier = Modifier
-                .padding(32.dp)
+                .padding(28.dp)
                 .fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            shape = VetoShapes.HeroCard,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+            border = BorderStroke(0.5.dp, AmoledDivider)
         ) {
             Column(
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                val infinite = rememberInfiniteTransition(label = "scanGlow")
-                val pulse by infinite.animateFloat(
-                    initialValue = 0.85f, targetValue = 1.12f,
-                    animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-                    label = "pulse"
-                )
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            // graphicsLayer statt scale(): animierter Wert wird erst in der
-                            // Draw-Phase gelesen → keine Recomposition/Relayout pro Frame
-                            .graphicsLayer { scaleX = pulse; scaleY = pulse }
-                            .clip(CookieShape(scallops = 12, amplitude = 0.06f))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(TintBlue),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         Icons.Default.Shield,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp)
+                        tint = AppleBlue,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
                 Text(
                     text = loading?.message ?: "Working…",
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.Medium,
+                    color = AmoledTextPrimary
                 )
 
-                // Tickender Timer für die verstrichene Zeit
-                var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
                 LaunchedEffect(loading?.startedAt) {
                     while (true) {
                         nowMs = System.currentTimeMillis()
@@ -626,8 +750,7 @@ private fun ScanningOverlay(
                 val elapsedSec = ((nowMs - startedAt) / 1000).coerceAtLeast(0)
                 val mmss = String.format(Locale.US, "%02d:%02d", elapsedSec / 60, elapsedSec % 60)
 
-                // M3 Fortschrittsbalken: determiniert beim Upload, sonst gleitend
-                ExpressiveProgressBar(progress = loading?.progress)
+                ExpressiveProgressBar(progress = loading?.progress, height = 4.dp)
 
                 Text(
                     text = loading?.progress?.let { "$mmss · ${(it * 100).toInt()}% uploaded" }
@@ -635,30 +758,26 @@ private fun ScanningOverlay(
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = AmoledTextPrimary
                 )
                 Text(
                     text = "VirusTotal scans can take a while for new files. You can close the app — we'll send a notification when the results are ready.",
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AmoledTextSecondary
                 )
 
-                FilledTonalButton(
+                FlatOutlinedButton(
+                    text = "Run in background",
+                    icon = Icons.Default.Notifications,
                     onClick = onRunInBackground,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Run in background", fontWeight = FontWeight.Bold)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
 
-/** Grobe, ehrliche Zeitschätzung je nach Phase. */
 private fun estimateText(phase: ScanPhase?, elapsedSec: Long): String = when (phase) {
     ScanPhase.UPLOADING -> "uploading…"
     ScanPhase.SUBMITTING -> "submitting URL…"
@@ -670,248 +789,277 @@ private fun estimateText(phase: ScanPhase?, elapsedSec: Long): String = when (ph
 }
 
 // ====================================================================================
-// SUB-SCREEN 1: HOMEPAGE (Satisfying Grid & Overview)
+// SUB-SCREEN 1: HOME
 // ====================================================================================
 @Composable
 fun HomeScreen(
     apiKeySaved: Boolean,
     clipboardUrl: String?,
-    savedCount: Int,
-    /** Heute verbrauchte VirusTotal-Anfragen, lokal mitgezählt. */
     requestsUsedToday: Int = 0,
     onScanClipboard: (String) -> Unit,
     onNavigateTo: (DashboardSubScreen) -> Unit
 ) {
-    val view = LocalView.current
     val scrollState = rememberScrollState()
+    val quotaFraction = (requestsUsedToday.toFloat() / ApiBudgetRepository.DAILY_LIMIT.toFloat()).coerceIn(0f, 1f)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+            .padding(horizontal = 20.dp)
+            .padding(top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Status Card mit lebendigem "Aurora"-Verlauf
-        val statusGradient = if (apiKeySaved) {
-            auroraBrush()
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.error,
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                )
-            )
-        }
-        val onGradient = if (apiKeySaved) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        // Hero: centered green shield-check in dark green circle, "Ready to scan", no helper text, thin requests bar
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(modifier = Modifier.background(statusGradient)) {
-                // Dekoratives Cookie-Siegel im Hintergrund
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp)
-                        .size(120.dp)
-                        .clip(CookieShape(scallops = 12, amplitude = 0.06f))
-                        .background(onGradient.copy(alpha = 0.10f))
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(if (apiKeySaved) TintGreen else TintRed),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (apiKeySaved) Icons.Default.VerifiedUser else Icons.Default.Key,
+                    contentDescription = null,
+                    tint = if (apiKeySaved) AppleGreen else AppleRed,
+                    modifier = Modifier.size(34.dp)
                 )
+            }
+            Text(
+                text = if (apiKeySaved) "Ready to scan" else "API key required",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Medium,
+                color = AmoledTextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Row(
-                    modifier = Modifier.padding(28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(onGradient.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (apiKeySaved) Icons.Default.VerifiedUser else Icons.Default.Key,
-                            contentDescription = null,
-                            tint = onGradient,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = if (apiKeySaved) "Ready to scan" else "API key required",
-                            color = onGradient,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 24.sp
-                        )
-                        Text(
-                            text = if (apiKeySaved) {
-                                "Pick a module below to deep-scan links, files or installed apps against 70+ antivirus engines."
-                            } else {
-                                "Add your VirusTotal API key in Settings to activate the scan engine."
-                            },
-                            color = onGradient.copy(alpha = 0.88f),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        // Das Tageskontingent gehört dorthin, wo man vor dem Scannen hinschaut.
-                        if (apiKeySaved) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = onGradient.copy(alpha = 0.18f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.HourglassTop,
-                                        contentDescription = null,
-                                        tint = onGradient,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        "$requestsUsedToday / ${ApiBudgetRepository.DAILY_LIMIT} requests today",
-                                        color = onGradient,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = "Requests today",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmoledTextSecondary
+                    )
+                    Text(
+                        text = "$requestsUsedToday / ${ApiBudgetRepository.DAILY_LIMIT}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
+                    )
                 }
+                ExpressiveProgressBar(
+                    progress = quotaFraction,
+                    color = AppleBlue,
+                    trackColor = AmoledSurface,
+                    height = 4.dp
+                )
             }
         }
 
-        // Clipboard Banner (Schnittstelle zu URL)
         ClipboardBanner(
             visible = !clipboardUrl.isNullOrBlank() && apiKeySaved,
             url = clipboardUrl ?: "",
-            onScanClick = {
-                triggerHaptic(view, HapticType.CLICK)
-                onScanClipboard(clipboardUrl ?: "")
+            onScanClick = { onScanClipboard(clipboardUrl ?: "") }
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Scan methods",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = AmoledTextSecondary,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+
+            // Row 1: Scan a link & Check a file side by side
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ScanMethodGridCard(
+                    title = "Scan a link",
+                    subtitle = "Web addresses & URLs",
+                    icon = Icons.Default.Link,
+                    iconTint = AppleBlue,
+                    iconTileColor = TintBlue,
+                    onClick = { onNavigateTo(DashboardSubScreen.UrlScan) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                ScanMethodGridCard(
+                    title = "Check a file",
+                    subtitle = "Docs, images or APKs",
+                    icon = Icons.Default.Description,
+                    iconTint = AppleGreen,
+                    iconTileColor = TintGreen,
+                    onClick = { onNavigateTo(DashboardSubScreen.CustomFileScan) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
             }
-        )
 
-        Text(
-            "SCAN METHODS",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp)
-        )
-
-        // Expressive Card 1: URL / Links
-        HomeMenuCard(
-            title = "Scan a URL / link",
-            subtitle = "Check web addresses & downloads",
-            icon = Icons.Default.TravelExplore,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            onClick = { onNavigateTo(DashboardSubScreen.UrlScan) }
-        )
-
-        // Expressive Card 2: Custom File
-        HomeMenuCard(
-            title = "Check your own file",
-            subtitle = "Analyze documents, images or APKs",
-            icon = Icons.Default.Description,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            onClick = { onNavigateTo(DashboardSubScreen.CustomFileScan) }
-        )
-
-        // Expressive Card 3: Installed Apps
-        HomeMenuCard(
-            title = "Installed apps",
-            subtitle = "Security check for your installed apps",
-            icon = Icons.Default.Android,
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-            onClick = { onNavigateTo(DashboardSubScreen.InstalledApps) }
-        )
-
-        // Expressive Card 4: Saved Scans
-        HomeMenuCard(
-            title = "Saved scans",
-            subtitle = if (savedCount > 0) "$savedCount saved · refreshed on reopen" else "Bookmark results to revisit them",
-            icon = Icons.Default.Bookmark,
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            onClick = { onNavigateTo(DashboardSubScreen.SavedScans) }
-        )
+            // Row 2: Installed apps full width with chevron
+            ScanMethodWideCard(
+                title = "Installed apps",
+                subtitle = "Security check for your apps",
+                icon = Icons.Default.Android,
+                iconTint = AppleOrange,
+                iconTileColor = TintOrange,
+                onClick = { onNavigateTo(DashboardSubScreen.InstalledApps) }
+            )
+        }
     }
 }
 
 @Composable
-fun HomeMenuCard(
+private fun ScanMethodGridCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    containerColor: Color,
-    contentColor: Color,
+    icon: ImageVector,
+    iconTint: Color,
+    iconTileColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val scale = pressScaleState(interaction, scaleDown = 0.96f)
+
+    Card(
+        onClick = onClick,
+        modifier = modifier.scaleOnPress(scale),
+        shape = VetoShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+        interactionSource = interaction
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(VetoShapes.IconTile)
+                    .background(iconTileColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(22.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AmoledTextPrimary
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmoledTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanMethodWideCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconTint: Color,
+    iconTileColor: Color,
     onClick: () -> Unit
 ) {
-    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
-    val scale = pressScale(interaction, scaleDown = 0.96f)
+    val scale = pressScaleState(interaction, scaleDown = 0.97f)
+
     Card(
-        onClick = {
-            triggerHaptic(view, HapticType.CLICK)
-            onClick()
-        },
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .scaleOnPress(scale),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = VetoShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = AmoledSurface),
         interactionSource = interaction
     ) {
         Row(
             modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.8f)
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
             Box(
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(CookieShape(scallops = 8, amplitude = 0.08f))
-                    .background(contentColor.copy(alpha = 0.16f)),
+                    .size(44.dp)
+                    .clip(VetoShapes.IconTile)
+                    .background(iconTileColor),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    icon,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(28.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
                 )
             }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AmoledTextPrimary
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmoledTextSecondary
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = AmoledChevron,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
 
 // ====================================================================================
-// SUB-SCREEN 2: URL SCAN SCREEN
+// SUB-SCREEN 2: URL SCAN
 // ====================================================================================
 @Composable
 fun UrlScanScreen(
@@ -919,24 +1067,26 @@ fun UrlScanScreen(
     clipboardUrl: String?,
     onScan: (String) -> Unit
 ) {
-    val view = LocalView.current
     var urlText by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .background(AmoledBlack)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
             "Scan suspicious web addresses",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Medium,
+            color = AmoledTextPrimary
         )
         Text(
             "Enter any web address. VirusTotal checks it against 90+ URL/domain blocklists and security engines, then returns a full verdict.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = AmoledTextSecondary
         )
 
         OutlinedTextField(
@@ -945,31 +1095,36 @@ fun UrlScanScreen(
             label = { Text("Enter a URL (e.g. google.com)") },
             placeholder = { Text("https://example.com/suspicious-file") },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
+            shape = VetoShapes.Input,
             singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = AmoledSurface,
+                unfocusedContainerColor = AmoledSurface,
+                focusedBorderColor = AppleBlue,
+                unfocusedBorderColor = AmoledDivider,
+                focusedTextColor = AmoledTextPrimary,
+                unfocusedTextColor = AmoledTextPrimary
+            ),
             trailingIcon = {
                 if (urlText.isNotEmpty()) {
                     IconButton(onClick = { urlText = "" }) {
-                        Icon(Icons.Default.Clear, "Clear")
+                        Icon(Icons.Default.Clear, "Clear", tint = AmoledTextSecondary)
                     }
                 }
             }
         )
 
-        // Clipboard Helper Card
         if (!clipboardUrl.isNullOrBlank()) {
             val clipInteraction = remember { MutableInteractionSource() }
-            val clipScale = pressScale(clipInteraction)
+            val clipScale = pressScaleState(clipInteraction)
             Card(
-                onClick = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    urlText = clipboardUrl
-                },
+                onClick = { urlText = clipboardUrl },
                 modifier = Modifier
                     .fillMaxWidth()
                     .scaleOnPress(clipScale),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                shape = VetoShapes.Card,
+                colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+                border = BorderStroke(0.5.dp, AmoledDivider),
                 interactionSource = clipInteraction
             ) {
                 Row(
@@ -977,20 +1132,31 @@ fun UrlScanScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(VetoShapes.IconTile)
+                            .background(TintBlue),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = AppleBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Paste from clipboard",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelMedium
+                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AppleBlue
                         )
                         Text(
                             clipboardUrl,
                             style = MaterialTheme.typography.bodySmall,
+                            color = AmoledTextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1001,7 +1167,7 @@ fun UrlScanScreen(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        GradientButton(
+        FlatButton(
             text = "Analyze link",
             icon = Icons.AutoMirrored.Filled.Send,
             enabled = urlText.isNotBlank() && apiKeySaved,
@@ -1012,7 +1178,7 @@ fun UrlScanScreen(
 }
 
 // ====================================================================================
-// SUB-SCREEN 3: CUSTOM FILE SCAN SCREEN
+// SUB-SCREEN 3: CUSTOM FILE SCAN
 // ====================================================================================
 @Composable
 fun CustomFileScanScreen(
@@ -1020,7 +1186,6 @@ fun CustomFileScanScreen(
     onFileSelected: (Uri) -> Unit
 ) {
     val context = LocalContext.current
-    val view = LocalView.current
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
 
@@ -1028,7 +1193,6 @@ fun CustomFileScanScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            triggerHaptic(view, HapticType.CLICK)
             selectedFileUri = uri
             selectedFileName = getFileName(context, uri) ?: "Selected file"
         }
@@ -1037,39 +1201,38 @@ fun CustomFileScanScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .background(AmoledBlack)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
             "Check a local file",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Medium,
+            color = AmoledTextPrimary
         )
         Text(
             "Pick a document, image, PDF or APK. The file is hashed first; if a report already exists it loads instantly, otherwise it's uploaded and analyzed live.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = AmoledTextSecondary
         )
 
-        // Satisfying Drag & Drop Styled Select Card
         val pickerInteraction = remember { MutableInteractionSource() }
-        val pickerScale = pressScale(pickerInteraction, scaleDown = 0.98f)
+        val pickerScale = pressScaleState(pickerInteraction, scaleDown = 0.98f)
         Card(
-            onClick = {
-                triggerHaptic(view, HapticType.CLICK)
-                filePickerLauncher.launch("*/*")
-            },
+            onClick = { filePickerLauncher.launch("*/*") },
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .scaleOnPress(pickerScale),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = VetoShapes.HeroCard,
             colors = CardDefaults.cardColors(
-                containerColor = if (selectedFileUri != null) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                }
+                containerColor = AmoledSurface
+            ),
+            border = BorderStroke(
+                width = if (selectedFileUri != null) 1.dp else 0.5.dp,
+                color = if (selectedFileUri != null) AppleGreen else AmoledDivider
             ),
             interactionSource = pickerInteraction
         ) {
@@ -1081,31 +1244,28 @@ fun CustomFileScanScreen(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(80.dp)
-                            .background(
-                                if (selectedFileUri != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f),
-                                CircleShape
-                            ),
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(if (selectedFileUri != null) TintGreen else AmoledSurfaceHigh),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            if (selectedFileUri != null) Icons.Default.Done else Icons.Default.Refresh,
+                            if (selectedFileUri != null) Icons.Default.Done else Icons.Default.Description,
                             contentDescription = null,
-                            tint = if (selectedFileUri != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(40.dp)
+                            tint = if (selectedFileUri != null) AppleGreen else AmoledTextSecondary,
+                            modifier = Modifier.size(34.dp)
                         )
                     }
 
                     if (selectedFileUri != null) {
                         Text(
                             "Selected file:",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                            color = AppleGreen,
                             style = MaterialTheme.typography.labelLarge
                         )
                         Text(
@@ -1113,33 +1273,34 @@ fun CustomFileScanScreen(
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.bodyLarge,
+                            color = AmoledTextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             "Tap to choose a different file",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = AmoledTextSecondary
                         )
                     } else {
                         Text(
                             "Tap to select a file",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = AmoledTextPrimary
                         )
                         Text(
                             "All file formats are supported",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = AmoledTextSecondary
                         )
                     }
                 }
             }
         }
 
-        GradientButton(
+        FlatButton(
             text = "Start security check",
             icon = Icons.Default.Shield,
             enabled = selectedFileUri != null && apiKeySaved,
@@ -1172,35 +1333,32 @@ private fun getFileName(context: Context, uri: Uri): String? {
 }
 
 // ====================================================================================
-// SUB-SCREEN 4: INSTALLED APPS SCAN SCREEN
+// SUB-SCREEN 4: INSTALLED APPS SCAN
 // ====================================================================================
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun InstalledAppsScreen(
     appList: AppListState,
     apiKeySaved: Boolean,
-    /** Vollständige Prüfung: großer Fortschritt, Benachrichtigung, Bericht am Ende. */
     onAppSelected: (InstalledApp) -> Unit,
+    peekIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap? = { null },
     records: Map<String, AppScanRecord> = emptyMap(),
     bulkCheck: BulkCheckState = BulkCheckState.Idle,
     requestsUsedToday: Int = 0,
     showSystemApps: Boolean = false,
     onSetShowSystemApps: (Boolean) -> Unit = {},
-    /** Öffnet den Warndialog für einen (weiteren) Sammellauf. */
     onRequestBulkRun: () -> Unit = {},
     onCancelBulkCheck: () -> Unit = {},
     onAcknowledgeBulkCheck: () -> Unit = {},
     onRefreshApps: () -> Unit = {}
 ) {
-    val view = LocalView.current
     var searchQuery by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(AppFilter.ALL) }
     var detailApp by remember { mutableStateOf<InstalledApp?>(null) }
 
     val apps = appList.appsOrEmpty
     val isLoading = appList is AppListState.Loading
-
     fun recordFor(app: InstalledApp): AppScanRecord? =
         records[app.packageName]?.takeIf { it.matches(app.versionCode, app.apkSize) }
 
@@ -1216,12 +1374,13 @@ fun InstalledAppsScreen(
     val estimateMinutes = ((pendingCount * ApiBudgetRepository.MIN_INTERVAL_MS) / 60_000L).toInt()
 
     val visibleApps = remember(apps, searchQuery, filter, records) {
+        val trimmedQuery = searchQuery.trim()
         apps
             .filter { app ->
-                searchQuery.isBlank() ||
-                    app.name.contains(searchQuery, ignoreCase = true) ||
-                    app.packageName.contains(searchQuery, ignoreCase = true) ||
-                    app.versionName?.contains(searchQuery, ignoreCase = true) == true
+                trimmedQuery.isEmpty() ||
+                    app.name.contains(trimmedQuery, ignoreCase = true) ||
+                    app.packageName.contains(trimmedQuery, ignoreCase = true) ||
+                    app.versionName?.contains(trimmedQuery, ignoreCase = true) == true
             }
             .filter { app ->
                 when (filter) {
@@ -1230,30 +1389,29 @@ fun InstalledAppsScreen(
                     AppFilter.UNKNOWN -> recordFor(app)?.outcome == AppScanOutcome.UNKNOWN
                 }
             }
-            // Treffer nach oben: sonst verschwinden sie irgendwo im Alphabet.
             .sortedWith(
                 compareByDescending<InstalledApp> { (recordFor(it)?.flagged ?: 0) > 0 }
                     .thenBy { it.isSystem }
-                    .thenBy { it.name.lowercase() }
+                    .thenComparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
             )
     }
 
-    val revealed = remember { mutableStateMapOf<String, Boolean>() }
-
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AmoledBlack)
+    ) {
         PullToRefreshBox(
             isRefreshing = isLoading,
             onRefresh = onRefreshApps,
             modifier = Modifier.fillMaxSize()
         ) {
-            // Alles scrollt mit – nur die Filter bleiben oben kleben, damit die Liste
-            // möglichst viel Platz bekommt.
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 108.dp)
+                contentPadding = PaddingValues(top = 12.dp, bottom = 108.dp)
             ) {
-                item(key = "counts") {
+                item(key = "counts", contentType = "summary") {
                     Text(
                         if (isLoading) "Reading the app list…" else buildString {
                             append("${userApps.size} apps")
@@ -1262,13 +1420,14 @@ fun InstalledAppsScreen(
                             if (detectionCount > 0) append(" · $detectionCount with detections")
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 24.dp)
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary,
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
 
                 item(key = "quota") {
-                    Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                         QuotaChip(
                             used = requestsUsedToday,
                             pendingApps = pendingCount,
@@ -1281,18 +1440,25 @@ fun InstalledAppsScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search apps…") },
+                        placeholder = { Text("Search apps…", color = AmoledTextSecondary) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp)
-                            .onFocusChanged { if (it.isFocused) triggerHaptic(view, HapticType.CLICK) },
-                        shape = MaterialTheme.shapes.large,
+                            .padding(horizontal = 20.dp),
+                        shape = RoundedCornerShape(50),
                         singleLine = true,
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = AmoledSurface,
+                            unfocusedContainerColor = AmoledSurface,
+                            focusedBorderColor = AppleBlue,
+                            unfocusedBorderColor = AmoledDivider,
+                            focusedTextColor = AmoledTextPrimary,
+                            unfocusedTextColor = AmoledTextPrimary
+                        ),
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = AmoledTextSecondary) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, null)
+                                    Icon(Icons.Default.Clear, null, tint = AmoledTextSecondary)
                                 }
                             }
                         }
@@ -1303,42 +1469,55 @@ fun InstalledAppsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                            .background(AmoledBlack)
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AppFilter.entries.forEach { option ->
+                            val selected = filter == option
                             FilterChip(
-                                selected = filter == option,
-                                onClick = {
-                                    triggerHaptic(view, HapticType.CLICK)
-                                    filter = option
+                                selected = selected,
+                                onClick = { filter = option },
+                                label = {
+                                    Text(
+                                        option.label,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 },
-                                label = { Text(option.label) },
-                                shape = RoundedCornerShape(50)
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = AmoledSurface,
+                                    labelColor = AmoledTextSecondary,
+                                    selectedContainerColor = AmoledTextPrimary,
+                                    selectedLabelColor = AmoledBlack
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = AmoledDivider,
+                                    selectedBorderColor = AmoledTextPrimary,
+                                    borderWidth = 0.5.dp
+                                )
                             )
                         }
                     }
                 }
 
                 item(key = "system-toggle") {
-                    Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                         SystemAppsToggle(
                             checked = showSystemApps,
-                            onCheckedChange = {
-                                triggerHaptic(view, HapticType.CLICK)
-                                onSetShowSystemApps(it)
-                            }
+                            onCheckedChange = onSetShowSystemApps
                         )
                     }
                 }
 
                 if (isLoading) {
-                    items(5, key = { "skeleton-$it" }) {
-                        Box(modifier = Modifier.padding(horizontal = 24.dp)) { AppRowSkeleton() }
+                    items(5, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) { AppRowSkeleton() }
                     }
                 } else if (visibleApps.isEmpty()) {
-                    item {
+                    item(key = "empty-apps", contentType = "empty") {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1353,62 +1532,51 @@ fun InstalledAppsScreen(
                                     else -> "Nothing matches that search."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = AmoledTextSecondary
                             )
                         }
                     }
                 } else {
-                    items(visibleApps, key = { it.packageName }) { app ->
-                        Box(modifier = Modifier.padding(horizontal = 24.dp)) {
-                            StaggeredReveal(
-                                alreadyRevealed = revealed[app.packageName] == true,
-                                onRevealed = { revealed[app.packageName] = true }
-                            ) {
-                                AppScanRow(
-                                    app = app,
-                                    record = recordFor(app),
-                                    loadIcon = loadIcon,
-                                    onOpen = {
-                                        triggerHaptic(view, HapticType.CLICK)
-                                        detailApp = app
-                                    }
-                                )
-                            }
+                    items(
+                        items = visibleApps,
+                        key = { it.packageName },
+                        contentType = { if (it.isSystem) "sys-app" else "user-app" }
+                    ) { app ->
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            AppScanRow(
+                                app = app,
+                                record = recordFor(app),
+                                peekIcon = peekIcon,
+                                loadIcon = loadIcon,
+                                onOpen = { detailApp = app }
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Fortschritt und Abschluss bleiben unten: das ist Rückmeldung, kein Knopf.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
         ) {
             when (bulkCheck) {
                 is BulkCheckState.Running -> BulkRunningPill(
                     state = bulkCheck,
-                    onCancel = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        onCancelBulkCheck()
-                    }
+                    onCancel = onCancelBulkCheck
                 )
 
                 is BulkCheckState.Finished -> BulkFinishedBanner(
                     state = bulkCheck,
                     onContinue = if (bulkCheck.remainingApps > 0 && apiKeySaved) {
                         {
-                            triggerHaptic(view, HapticType.CLICK)
                             onAcknowledgeBulkCheck()
                             onRequestBulkRun()
                         }
                     } else null,
-                    onDismiss = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        onAcknowledgeBulkCheck()
-                    }
+                    onDismiss = onAcknowledgeBulkCheck
                 )
 
                 BulkCheckState.Idle -> Unit
@@ -1430,10 +1598,6 @@ fun InstalledAppsScreen(
     }
 }
 
-/**
- * Auslöser für den Sammellauf, in der Titelleiste. Eingeklappt ein Icon; der erste Tipp
- * klappt die Beschriftung aus und sagt damit, was der zweite Tipp tun wird.
- */
 @Composable
 private fun BulkRunAction(
     expanded: Boolean,
@@ -1443,9 +1607,7 @@ private fun BulkRunAction(
         modifier = Modifier
             .padding(end = 8.dp)
             .clip(RoundedCornerShape(50))
-            .background(
-                if (expanded) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-            )
+            .background(if (expanded) AmoledSurfaceHigh else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = if (expanded) 14.dp else 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1454,43 +1616,35 @@ private fun BulkRunAction(
         Icon(
             Icons.Default.TravelExplore,
             contentDescription = "Check all app hashes",
-            tint = if (expanded) MaterialTheme.colorScheme.onSecondaryContainer
-            else MaterialTheme.colorScheme.onSurface,
+            tint = if (expanded) AppleBlue else AmoledTextPrimary,
             modifier = Modifier.size(22.dp)
         )
         AnimatedVisibility(visible = expanded) {
             Text(
                 "Check all app hashes",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                fontWeight = FontWeight.Medium,
+                color = AppleBlue,
                 maxLines = 1
             )
         }
     }
 }
 
-/** Filter über der Liste. Bewusst nur Zustände, keine Bewertung. */
 private enum class AppFilter(val label: String) {
     ALL("All"),
     UNCHECKED("Unchecked"),
     UNKNOWN("Unknown")
 }
 
-/** Zeigt, was vom Tageskontingent übrig ist – und was ein voller Lauf davon kosten würde. */
 @Composable
 private fun QuotaChip(used: Int, pendingApps: Int, estimateMinutes: Int) {
     val remaining = ApiBudgetRepository.remaining(used)
     val low = remaining < LOW_BUDGET
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (low) MaterialTheme.expressive.warningContainer.copy(alpha = 0.5f)
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(
-            1.dp,
-            if (low) MaterialTheme.expressive.warning.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outlineVariant
-        )
+        color = if (low) TintOrange else AmoledSurface,
+        border = BorderStroke(0.5.dp, if (low) AppleOrange else AmoledDivider)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1501,8 +1655,7 @@ private fun QuotaChip(used: Int, pendingApps: Int, estimateMinutes: Int) {
                 Icons.Default.HourglassTop,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = if (low) MaterialTheme.expressive.warning
-                else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (low) AppleOrange else AmoledTextSecondary
             )
             Text(
                 buildString {
@@ -1515,28 +1668,21 @@ private fun QuotaChip(used: Int, pendingApps: Int, estimateMinutes: Int) {
                     }
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (low) AppleOrange else AmoledTextSecondary
             )
         }
     }
 }
 
-/**
- * System-Apps sind nur zum Ansehen: der Sammellauf überspringt sie immer, und ihre APKs
- * werden nie hochgeladen.
- */
 @Composable
 private fun SystemAppsToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    OutlinedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = VetoShapes.Card,
+        color = AmoledSurface
     ) {
         Row(
             modifier = Modifier
@@ -1548,83 +1694,91 @@ private fun SystemAppsToggle(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "Show system apps",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = AmoledTextPrimary
                 )
                 Text(
-                    "Only for looking. They are never part of a bulk check, and a system APK " +
-                        "is never uploaded.",
+                    "Pre-installed system apps. Never included in bulk checks or uploaded.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AmoledTextSecondary
                 )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = AmoledTextPrimary,
+                    checkedTrackColor = AppleGreen,
+                    uncheckedThumbColor = AmoledTextSecondary,
+                    uncheckedTrackColor = AmoledSurfaceHigh
+                )
+            )
         }
     }
 }
 
-/** Darstellung eines Prüfergebnisses in der Liste. */
 private data class AppStatus(
     val label: String,
     val container: Color,
     val content: Color,
     val icon: ImageVector,
-    /** Wie stark die Karte eingefärbt wird – nur Auffälliges soll herausstechen. */
-    val tint: Float
+    val isFlagged: Boolean = false
 )
 
 @Composable
 private fun statusFor(record: AppScanRecord?, isSystem: Boolean): AppStatus {
-    val e = MaterialTheme.expressive
-    val neutral = MaterialTheme.colorScheme.surfaceContainerHighest
-    val onNeutral = MaterialTheme.colorScheme.onSurfaceVariant
+    val neutral = AmoledSurfaceHigh
+    val onNeutral = AmoledTextSecondary
     return when {
         record == null && isSystem ->
-            AppStatus("System app", neutral, onNeutral, Icons.Default.Shield, 0f)
+            AppStatus("System app", neutral, onNeutral, Icons.Default.Shield)
 
         record == null ->
-            AppStatus("Not checked", neutral, onNeutral, Icons.Default.Shield, 0f)
+            AppStatus("Not checked", neutral, onNeutral, Icons.Default.Shield)
 
         record.outcome == AppScanOutcome.UNKNOWN -> AppStatus(
             "Not on VirusTotal",
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.onSecondaryContainer,
-            Icons.Default.Info,
-            0.3f
+            TintBlue,
+            AppleBlue,
+            Icons.Default.Info
         )
 
         record.malicious > 0 -> AppStatus(
             "${record.malicious} of ${record.total} malicious",
-            e.dangerContainer, e.onDangerContainer, Icons.Default.GppBad, 0.85f
+            TintRed,
+            AppleRed,
+            Icons.Default.GppBad,
+            isFlagged = true
         )
 
         record.suspicious > 0 -> AppStatus(
             "${record.suspicious} of ${record.total} suspicious",
-            e.warningContainer, e.onWarningContainer, Icons.Default.GppMaybe, 0.7f
+            TintOrange,
+            AppleOrange,
+            Icons.Default.GppMaybe,
+            isFlagged = true
         )
 
-        // Bekannt, aber (noch) ohne Engine-Ergebnisse.
         record.total == 0 ->
-            AppStatus("No verdict yet", neutral, onNeutral, Icons.Default.Shield, 0f)
+            AppStatus("No verdict yet", neutral, onNeutral, Icons.Default.Shield)
 
         else -> AppStatus(
             "No detections",
-            e.safeContainer, e.onSafeContainer, Icons.Default.GppGood, 0.22f
+            TintGreen,
+            AppleGreen,
+            Icons.Default.GppGood
         )
     }
 }
 
-/** Platzhalter, solange die App-Liste aufgebaut wird. */
 @Composable
 private fun AppRowSkeleton() {
-    val shade = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
-    OutlinedCard(
+    val shade = AmoledSurfaceHigh
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = VetoShapes.Card,
+        color = AmoledSurface
     ) {
         Row(
             modifier = Modifier
@@ -1636,7 +1790,7 @@ private fun AppRowSkeleton() {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(shade, CircleShape)
+                    .background(shade, VetoShapes.IconTile)
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -1663,32 +1817,29 @@ private fun AppRowSkeleton() {
 private fun AppScanRow(
     app: InstalledApp,
     record: AppScanRecord?,
+    peekIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onOpen: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val scale = pressScale(interaction)
+    val scale = pressScaleState(interaction)
     val status = statusFor(record, app.isSystem)
 
-    val container = if (status.tint > 0f) {
-        status.container.copy(alpha = status.tint)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+    var icon by remember(app.packageName) { mutableStateOf(peekIcon(app.packageName)) }
+    LaunchedEffect(app.packageName) {
+        if (icon == null) {
+            icon = loadIcon(app.packageName)
+        }
     }
-    val outline = if (status.tint > 0.5f) status.container else MaterialTheme.colorScheme.outlineVariant
 
-    // Icon erst laden, wenn die Zeile wirklich gebaut wird.
-    var icon by remember(app.packageName) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(app.packageName) { icon = loadIcon(app.packageName) }
-
-    OutlinedCard(
+    Card(
         onClick = onOpen,
         modifier = Modifier
             .fillMaxWidth()
             .scaleOnPress(scale),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(containerColor = container),
-        border = BorderStroke(1.dp, outline),
+        shape = VetoShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+        border = if (status.isFlagged) BorderStroke(0.5.dp, status.content.copy(alpha = 0.5f)) else null,
         interactionSource = interaction
     ) {
         Row(
@@ -1702,8 +1853,8 @@ private fun AppScanRow(
                 badge = {
                     if ((record?.flagged ?: 0) > 0) {
                         Badge(
-                            containerColor = MaterialTheme.expressive.danger,
-                            contentColor = Color.White
+                            containerColor = AppleRed,
+                            contentColor = AmoledTextPrimary
                         ) { Text("${record?.flagged}") }
                     }
                 }
@@ -1713,15 +1864,25 @@ private fun AppScanRow(
                     Image(
                         bitmap = bitmap,
                         contentDescription = null,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(VetoShapes.IconTile)
                     )
                 } else {
-                    Icon(
-                        Icons.Default.Android,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(VetoShapes.IconTile)
+                            .background(AmoledSurfaceHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Android,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = AmoledTextSecondary
+                        )
+                    }
                 }
             }
 
@@ -1731,8 +1892,9 @@ private fun AppScanRow(
             ) {
                 Text(
                     app.name,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     style = MaterialTheme.typography.bodyLarge,
+                    color = AmoledTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1749,23 +1911,22 @@ private fun AppScanRow(
                         record?.let { append(" · checked ${relativeTime(it.checkedAt)}") }
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AmoledTextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             Icon(
-                Icons.Default.Info,
+                Icons.Default.ChevronRight,
                 contentDescription = "Details",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                tint = AmoledChevron,
                 modifier = Modifier.size(20.dp)
             )
         }
     }
 }
 
-/** "vor 5 Minuten" ohne Bibliothek – grob reicht hier völlig. */
 private fun relativeTime(epochMillis: Long): String {
     val minutes = ((System.currentTimeMillis() - epochMillis) / 60_000L).coerceAtLeast(0)
     return when {
@@ -1776,10 +1937,6 @@ private fun relativeTime(epochMillis: Long): String {
     }
 }
 
-/**
- * Letzte Rückfrage vor einem Sammellauf: was es kostet, wie lange es dauert – und der
- * wichtigste Satz, nämlich dass nichts hochgeladen wird.
- */
 @Composable
 private fun BulkRunWarningDialog(
     pendingApps: Int,
@@ -1790,22 +1947,24 @@ private fun BulkRunWarningDialog(
     onDismiss: () -> Unit
 ) {
     val planned = minOf(pendingApps, ApiBudgetRepository.MAX_PER_RUN, remainingRequests)
-    val view = LocalView.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = AmoledSurface,
+        titleContentColor = AmoledTextPrimary,
+        textContentColor = AmoledTextSecondary,
         icon = {
             Icon(
                 Icons.Default.TravelExplore,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = AppleBlue
             )
         },
-        title = { Text("Check all app hashes?") },
+        title = { Text("Check all app hashes?", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Veto sends only the SHA-256 of each APK and asks whether VirusTotal " +
+                    "Sentinel sends only the SHA-256 of each APK and asks whether VirusTotal " +
                         "already knows it. No file is uploaded, not even an unknown one.",
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -1813,7 +1972,7 @@ private fun BulkRunWarningDialog(
                     !apiKeySaved -> Text(
                         "Add your VirusTotal API key in Settings first.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
+                        color = AppleRed
                     )
 
                     planned <= 0 -> Text(
@@ -1843,14 +2002,14 @@ private fun BulkRunWarningDialog(
                             "It keeps running in a notification if you leave the app, and you " +
                                 "can stop it at any time. Everything found so far is kept.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = AmoledTextSecondary
                         )
                         if (remainingRequests < LOW_BUDGET) {
                             Text(
                                 "Only $remainingRequests requests are left today. The run stops " +
                                     "when they are used up and continues tomorrow.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.expressive.warning
+                                color = AppleOrange
                             )
                         }
                     }
@@ -1860,24 +2019,21 @@ private fun BulkRunWarningDialog(
         confirmButton = {
             Button(
                 enabled = apiKeySaved && planned > 0,
-                onClick = {
-                    triggerHaptic(view, HapticType.CLICK)
-                    onConfirm()
-                }
-            ) { Text("Start") }
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AppleBlue,
+                    contentColor = AmoledTextPrimary
+                ),
+                shape = VetoShapes.Button
+            ) { Text("Start", fontWeight = FontWeight.Medium) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = AmoledTextSecondary) }
         },
-        shape = MaterialTheme.shapes.extraLarge
+        shape = VetoShapes.HeroCard
     )
 }
 
-/**
- * Was Veto über eine App weiß – und ein Knopf, der den gewohnten Einzelscan startet:
- * Fortschrittsanzeige, Benachrichtigung, am Ende der vollständige Bericht. Ist die APK
- * VirusTotal unbekannt, fragt dieser Ablauf von sich aus nach dem Upload.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppDetailSheet(
@@ -1892,19 +2048,22 @@ private fun AppDetailSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = AmoledSurface,
+        contentColor = AmoledTextPrimary
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
                 app.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Medium,
+                color = AmoledTextPrimary
             )
             Pill(
                 text = status.label,
@@ -1915,11 +2074,9 @@ private fun AppDetailSheet(
 
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.outlinedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                shape = VetoShapes.Card,
+                colors = CardDefaults.outlinedCardColors(containerColor = AmoledSurfaceHigh),
+                border = BorderStroke(0.5.dp, AmoledDivider)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1941,7 +2098,7 @@ private fun AppDetailSheet(
                 }
             }
 
-            GradientButton(
+            FlatButton(
                 text = when {
                     record?.outcome == AppScanOutcome.UNKNOWN -> "Analyze this app"
                     record == null -> "Scan this app"
@@ -1961,7 +2118,7 @@ private fun AppDetailSheet(
 
                     record?.outcome == AppScanOutcome.UNKNOWN ->
                         "VirusTotal has no report for this APK. Getting one means uploading " +
-                            "the whole file, which belongs to its developer. Veto asks before " +
+                            "the whole file, which belongs to its developer. Sentinel asks before " +
                             "anything leaves your device."
 
                     else ->
@@ -1969,7 +2126,7 @@ private fun AppDetailSheet(
                             "VirusTotal has never seen is never uploaded without asking."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = AmoledTextSecondary
             )
         }
     }
@@ -1981,12 +2138,13 @@ private fun DetailRow(label: String, value: String) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = AmoledTextSecondary
         )
         SelectionContainer {
             Text(
                 value,
                 style = MaterialTheme.typography.bodyMedium,
+                color = AmoledTextPrimary,
                 fontFamily = if (label == "SHA-256") FontFamily.Monospace else null
             )
         }
@@ -1999,15 +2157,15 @@ private fun BulkRunningPill(
     onCancel: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = VetoShapes.Card,
+        color = AmoledSurface,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        border = BorderStroke(0.5.dp, AmoledDivider)
     ) {
         Column {
             Row(
-                modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                modifier = Modifier.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -2015,27 +2173,30 @@ private fun BulkRunningPill(
                     Text(
                         "Checking ${state.done + 1} of ${state.total}",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
                     )
                     Text(
                         state.currentApp,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmoledTextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 IconButton(onClick = onCancel) {
-                    Icon(Icons.Default.Clear, contentDescription = "Stop checking")
+                    Icon(Icons.Default.Clear, contentDescription = "Stop checking", tint = AmoledTextSecondary)
                 }
             }
             LinearProgressIndicator(
                 progress = {
                     if (state.total == 0) 0f else state.done.toFloat() / state.total.toFloat()
                 },
+                color = AppleBlue,
+                trackColor = AmoledSurfaceHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(bottom = 12.dp)
             )
         }
@@ -2075,15 +2236,15 @@ private fun BulkFinishedBanner(
     }
 
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = VetoShapes.Card,
+        color = AmoledSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.5.dp, AmoledDivider),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -2094,18 +2255,19 @@ private fun BulkFinishedBanner(
                     Text(
                         headline,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
                     )
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = AmoledTextSecondary
                     )
                 }
-                TextButton(onClick = onDismiss) { Text("Got it") }
+                TextButton(onClick = onDismiss) { Text("Got it", color = AppleBlue) }
             }
             if (onContinue != null) {
-                GradientButton(
+                FlatButton(
                     text = "Continue with the rest",
                     icon = Icons.Default.PlayArrow,
                     onClick = onContinue,
@@ -2116,103 +2278,105 @@ private fun BulkFinishedBanner(
     }
 }
 
-/** Ab wann die Kontingent-Anzeige warnt. */
 private const val LOW_BUDGET = 50
 
+// ====================================================================================
+// SUB-SCREEN: HISTORY (replaces Saved scans)
+// ====================================================================================
+private enum class HistoryFilter(val label: String) {
+    ALL("All"),
+    THREATS("Threats"),
+    CLEAN("Clean"),
+    LINKS("Links")
+}
 
-// ====================================================================================
-// SUB-SCREEN: SAVED SCANS
-// ====================================================================================
+private val todayTimeFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+private val earlierTimeFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
+
+private fun formatHistoryTimestamp(epochMillis: Long, isToday: Boolean): String = runCatching {
+    val zdt = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+    if (isToday) zdt.format(todayTimeFormatter) else zdt.format(earlierTimeFormatter)
+}.getOrElse { "–" }
+
 @Composable
 fun SavedScansScreen(
     savedScans: List<SavedScan>,
     apiKeySaved: Boolean,
     onOpenSavedScan: (SavedScan) -> Unit,
-    onDeleteSavedScan: (SavedScan) -> Unit,
-    onClearSavedScans: () -> Unit = {}
+    onRescanSavedScan: (SavedScan) -> Unit,
+    onDeleteSavedScan: (SavedScan) -> Unit
 ) {
-    val view = LocalView.current
-    var showClearConfirm by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
 
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Clear scan history?", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "This will remove all ${savedScans.size} saved reports from history. " +
-                        "Re-scanning those files or links afterward will query VirusTotal again."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        showClearConfirm = false
-                        onClearSavedScans()
-                    }
-                ) {
-                    Text("Clear all")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("Cancel")
-                }
+    val startOfTodayMillis = remember {
+        LocalDate.now()
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+    }
+
+    val queryFiltered = remember(savedScans, searchQuery) {
+        if (searchQuery.isBlank()) savedScans
+        else savedScans.filter { it.label.contains(searchQuery.trim(), ignoreCase = true) }
+    }
+
+    val allCount = queryFiltered.size
+    val threatsCount = remember(queryFiltered) {
+        queryFiltered.count {
+            val s = it.report.data.attributes.lastAnalysisStats
+            s.malicious + s.suspicious > 0
+        }
+    }
+    val cleanCount = remember(queryFiltered) {
+        queryFiltered.count {
+            val s = it.report.data.attributes.lastAnalysisStats
+            s.malicious == 0 && s.suspicious == 0 && s.total > 0
+        }
+    }
+    val linksCount = remember(queryFiltered) {
+        queryFiltered.count { it.isUrl }
+    }
+
+    val filteredScans = remember(queryFiltered, selectedFilter) {
+        when (selectedFilter) {
+            HistoryFilter.ALL -> queryFiltered
+            HistoryFilter.THREATS -> queryFiltered.filter {
+                val s = it.report.data.attributes.lastAnalysisStats
+                s.malicious + s.suspicious > 0
             }
-        )
+            HistoryFilter.CLEAN -> queryFiltered.filter {
+                val s = it.report.data.attributes.lastAnalysisStats
+                s.malicious == 0 && s.suspicious == 0 && s.total > 0
+            }
+            HistoryFilter.LINKS -> queryFiltered.filter { it.isUrl }
+        }
+    }
+
+    val todayItems = remember(filteredScans, startOfTodayMillis) {
+        filteredScans.filter { it.savedAt >= startOfTodayMillis }
+    }
+    val earlierItems = remember(filteredScans, startOfTodayMillis) {
+        filteredScans.filter { it.savedAt < startOfTodayMillis }
+    }
+
+    val footerText = if (apiKeySaved) {
+        "Saved reports open offline and don't use API requests."
+    } else {
+        "Saved scans open offline without an API key. Add a key in Settings to scan new items or refresh reports."
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp)
-            .padding(top = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(AmoledBlack)
+            .padding(horizontal = 20.dp)
+            .padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                "Saved scans",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black
-            )
-            if (savedScans.isNotEmpty()) {
-                TextButton(
-                    onClick = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        showClearConfirm = true
-                    }
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "Clear history",
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-        Text(
-            text = if (apiKeySaved) {
-                "Completed scans are saved automatically so re-scanning the same file or link uses your saved report without spending API quota."
-            } else {
-                "Saved scans open offline without an API key. Add a key in Settings to scan new items or refresh reports."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
         if (savedScans.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -2221,44 +2385,196 @@ fun SavedScansScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(
+                    modifier = Modifier.padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
-                            .clip(CookieShape(scallops = 10, amplitude = 0.07f))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            .size(72.dp)
+                            .clip(VetoShapes.Card)
+                            .background(AmoledSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.Bookmarks,
+                            Icons.Default.History,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp)
+                            tint = AmoledTextSecondary,
+                            modifier = Modifier.size(32.dp)
                         )
                     }
-                    Text("No saved scans yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "No saved scans yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
+                    )
                     Text(
                         "Every scan you run is saved here automatically so you never scan the same file twice.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmoledTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        footerText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmoledTextSecondary,
                         textAlign = TextAlign.Center
                     )
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
+            // Search field
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search name or link", color = AmoledTextSecondary) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(50),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = AmoledSurface,
+                    unfocusedContainerColor = AmoledSurface,
+                    focusedBorderColor = AppleBlue,
+                    unfocusedBorderColor = AmoledDivider,
+                    focusedTextColor = AmoledTextPrimary,
+                    unfocusedTextColor = AmoledTextPrimary
+                ),
+                leadingIcon = {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = AmoledTextSecondary)
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear", tint = AmoledTextSecondary)
+                        }
+                    }
+                }
+            )
+
+            // Filter chips: All, Threats, Clean, Links
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(savedScans, key = { it.id }) { saved ->
-                    SavedScanCard(
-                        saved = saved,
-                        onOpen = { onOpenSavedScan(saved) },
-                        onDelete = { onDeleteSavedScan(saved) }
+                val chips = listOf(
+                    HistoryFilter.ALL to allCount,
+                    HistoryFilter.THREATS to threatsCount,
+                    HistoryFilter.CLEAN to cleanCount,
+                    HistoryFilter.LINKS to linksCount
+                )
+                chips.forEach { (option, count) ->
+                    val selected = selectedFilter == option
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedFilter = option },
+                        label = {
+                            Text(
+                                "${option.label} ($count)",
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = AmoledSurface,
+                            labelColor = AmoledTextSecondary,
+                            selectedContainerColor = AmoledTextPrimary,
+                            selectedLabelColor = AmoledBlack
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = AmoledDivider,
+                            selectedBorderColor = AmoledTextPrimary,
+                            borderWidth = 0.5.dp
+                        )
                     )
+                }
+            }
+
+            if (filteredScans.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "No matching reports",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AmoledTextSecondary
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 104.dp)
+                ) {
+                    if (todayItems.isNotEmpty()) {
+                        item(key = "header-today", contentType = "history-header") {
+                            Text(
+                                "Today",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = AmoledTextSecondary,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(
+                            items = todayItems,
+                            key = { it.id },
+                            contentType = { "history-card" }
+                        ) { saved ->
+                            SwipeableHistoryCard(
+                                saved = saved,
+                                isToday = true,
+                                onOpen = { onOpenSavedScan(saved) },
+                                onRescan = { onRescanSavedScan(saved) },
+                                onDelete = { onDeleteSavedScan(saved) }
+                            )
+                        }
+                    }
+
+                    if (earlierItems.isNotEmpty()) {
+                        item(key = "header-earlier", contentType = "history-header") {
+                            Text(
+                                "Earlier",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = AmoledTextSecondary,
+                                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(
+                            items = earlierItems,
+                            key = { it.id },
+                            contentType = { "history-card" }
+                        ) { saved ->
+                            SwipeableHistoryCard(
+                                saved = saved,
+                                isToday = false,
+                                onOpen = { onOpenSavedScan(saved) },
+                                onRescan = { onRescanSavedScan(saved) },
+                                onDelete = { onDeleteSavedScan(saved) }
+                            )
+                        }
+                    }
+
+                    item(key = "history-footer", contentType = "history-footer") {
+                        Text(
+                            text = footerText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmoledTextSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2266,80 +2582,210 @@ fun SavedScansScreen(
 }
 
 @Composable
-private fun SavedScanCard(
+private fun SwipeableHistoryCard(
     saved: SavedScan,
+    isToday: Boolean,
     onOpen: () -> Unit,
+    onRescan: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val view = LocalView.current
-    val e = MaterialTheme.expressive
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val revealWidthDp = 152.dp
+    val revealWidthPx = with(density) { revealWidthDp.toPx() }
+    val offsetX = remember(saved.id) { Animatable(0f) }
+    val showActions by remember(saved.id) { derivedStateOf { offsetX.value < -0.5f } }
+
     val stats = saved.report.data.attributes.lastAnalysisStats
     val flagged = stats.malicious + stats.suspicious
-
-    val (accent, icon) = when {
-        stats.malicious > 0 -> e.danger to Icons.Default.GppBad
-        stats.suspicious > 0 -> e.warning to Icons.Default.GppMaybe
-        stats.total > 0 -> e.safe to Icons.Default.GppGood
-        else -> MaterialTheme.colorScheme.outline to Icons.Default.Shield
+    val (accent, tileBg, icon) = when {
+        stats.malicious > 0 -> Triple(AppleRed, TintRed, Icons.Default.GppBad)
+        stats.suspicious > 0 -> Triple(AppleOrange, TintOrange, Icons.Default.GppMaybe)
+        stats.total > 0 -> Triple(AppleGreen, TintGreen, Icons.Default.GppGood)
+        else -> Triple(AmoledTextSecondary, AmoledSurfaceHigh, Icons.Default.Shield)
     }
-    val verdictText = if (flagged > 0) "$flagged/${stats.total} detections" else "No detections"
 
-    val interaction = remember { MutableInteractionSource() }
-    val scale = pressScale(interaction)
-    Card(
-        onClick = {
-            triggerHaptic(view, HapticType.CLICK)
-            onOpen()
-        },
+    val subtitleText = remember(saved.id, saved.savedAt, isToday, flagged, stats.total) {
+        val timeStr = formatHistoryTimestamp(saved.savedAt, isToday)
+        if (flagged > 0) {
+            "$flagged/${stats.total} detections · $timeStr"
+        } else {
+            "No detections · $timeStr"
+        }
+    }
+
+    val typeIcon = remember(saved.id) {
+        when {
+            saved.isUrl -> Icons.Default.Link
+            saved.report.data.attributes.androguard != null ||
+                saved.label.endsWith(".apk", ignoreCase = true) ||
+                saved.report.data.attributes.typeExtension.equals("apk", ignoreCase = true) -> Icons.Default.Android
+            else -> Icons.Default.Description
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .scaleOnPress(scale),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        interactionSource = interaction
+            .clip(VetoShapes.Card)
+            .background(AmoledSurface)
     ) {
-        Row(
+        // Swipe-left action buttons composed only when swiped open
+        if (showActions) {
+            Row(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(end = 0.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(76.dp)
+                        .fillMaxHeight()
+                        .background(AppleBlue)
+                        .clickable {
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                            }
+                            onRescan()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Rescan",
+                            tint = AmoledTextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            "Rescan",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .width(76.dp)
+                        .fillMaxHeight()
+                        .background(AppleRed)
+                        .clickable {
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                            }
+                            onDelete()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete",
+                            tint = AmoledTextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            "Delete",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Foreground squircle card
+        val interaction = remember { MutableInteractionSource() }
+        val scale = pressScaleState(interaction)
+        Card(
+            onClick = {
+                if (offsetX.value < -10f) {
+                    scope.launch {
+                        offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                    }
+                } else {
+                    onOpen()
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .scaleOnPress(scale)
+                .pointerInput(saved.id, revealWidthPx) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                val target = if (offsetX.value < -revealWidthPx * 0.4f) -revealWidthPx else 0f
+                                offsetX.animateTo(target, spring(stiffness = Spring.StiffnessMedium))
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount).coerceIn(-revealWidthPx, 0f)
+                            scope.launch { offsetX.snapTo(next) }
+                        }
+                    )
+                },
+            shape = VetoShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface),
+            interactionSource = interaction
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(CookieShape(scallops = 8, amplitude = 0.08f))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    saved.label,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$verdictText · ${formatEpochSeconds(saved.savedAt / 1000)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (flagged > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = {
-                triggerHaptic(view, HapticType.CLICK)
-                onDelete()
-            }) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(VetoShapes.IconTile)
+                        .background(tileBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        saved.label,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AmoledTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (flagged > 0) accent else AmoledTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "Delete saved scan",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    imageVector = typeIcon,
+                    contentDescription = null,
+                    tint = AmoledTextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -2347,7 +2793,7 @@ private fun SavedScanCard(
 }
 
 // ====================================================================================
-// SUB-SCREEN 5: SETTINGS SCREEN (Schnittstelle API-Key)
+// SUB-SCREEN 5: SETTINGS
 // ====================================================================================
 @Composable
 fun SettingsScreen(
@@ -2364,7 +2810,6 @@ fun SettingsScreen(
     onSetAiPrompt: (String) -> Unit = {},
     onResetAiPrompt: () -> Unit = {}
 ) {
-    val view = LocalView.current
     val context = LocalContext.current
     var keyInput by remember { mutableStateOf("") }
     var keyVisible by remember { mutableStateOf(false) }
@@ -2378,26 +2823,25 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(AmoledBlack)
             .verticalScroll(scrollState)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 20.dp)
+            .padding(top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
             "Configuration",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Medium,
+            color = AmoledTextPrimary
         )
 
         // API Key Status Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
+            shape = VetoShapes.Card,
             colors = CardDefaults.cardColors(
-                containerColor = if (apiKeySaved) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                } else {
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                }
+                containerColor = if (apiKeySaved) TintGreen else TintRed
             )
         ) {
             Row(
@@ -2408,17 +2852,19 @@ fun SettingsScreen(
                 Icon(
                     if (apiKeySaved) Icons.Default.Done else Icons.Default.Lock,
                     contentDescription = null,
-                    tint = if (apiKeySaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    tint = if (apiKeySaved) AppleGreen else AppleRed
                 )
                 Column {
                     Text(
-                        if (apiKeySaved) "API key configured ✅" else "API key missing ❌",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelLarge
+                        if (apiKeySaved) "API key configured" else "API key missing",
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (apiKeySaved) AppleGreen else AppleRed
                     )
                     Text(
                         if (apiKeySaved) "Your scan requests are authorized." else "No scans can run without a key.",
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmoledTextSecondary
                     )
                 }
             }
@@ -2430,10 +2876,17 @@ fun SettingsScreen(
             label = { Text("Enter a new VirusTotal API key") },
             placeholder = { Text("Paste your key here…") },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
+            shape = VetoShapes.Input,
             singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = AmoledSurface,
+                unfocusedContainerColor = AmoledSurface,
+                focusedBorderColor = AppleBlue,
+                unfocusedBorderColor = AmoledDivider,
+                focusedTextColor = AmoledTextPrimary,
+                unfocusedTextColor = AmoledTextPrimary
+            ),
             visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            // Verhindert, dass die Tastatur den Key lernt oder als Vorschlag anbietet.
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 autoCorrectEnabled = false
@@ -2441,14 +2894,15 @@ fun SettingsScreen(
             trailingIcon = {
                 IconButton(onClick = { keyVisible = !keyVisible }) {
                     Icon(
-                        if (keyVisible) Icons.Default.Lock else Icons.Default.Settings,
-                        contentDescription = if (keyVisible) "Hide" else "Show"
+                        if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (keyVisible) "Hide" else "Show",
+                        tint = AmoledTextSecondary
                     )
                 }
             }
         )
 
-        GradientButton(
+        FlatButton(
             text = "Save API key",
             icon = Icons.Default.Done,
             enabled = keyInput.isNotBlank(),
@@ -2461,18 +2915,17 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
         // Report display preferences
         Text(
             "Report display",
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium,
+            color = AmoledTextSecondary
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+            shape = VetoShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
         ) {
             Row(
                 modifier = Modifier
@@ -2482,35 +2935,42 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Show help icons", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Show help icons",
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AmoledTextPrimary
+                    )
                     Text(
                         "Little “?” buttons on the results page that explain each section.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = AmoledTextSecondary
                     )
                 }
                 Switch(
                     checked = showHelp,
-                    onCheckedChange = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        onSetShowHelp(it)
-                    }
+                    onCheckedChange = onSetShowHelp,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AmoledTextPrimary,
+                        checkedTrackColor = AppleGreen,
+                        uncheckedThumbColor = AmoledTextSecondary,
+                        uncheckedTrackColor = AmoledSurfaceHigh
+                    )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Upload-Verhalten: die Rückfrage vor jedem Upload lässt sich abschalten.
+        // Upload behavior
         Text(
             "Uploads",
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium,
+            color = AmoledTextSecondary
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+            shape = VetoShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
         ) {
             Row(
                 modifier = Modifier
@@ -2520,7 +2980,12 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Ask before uploading", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Ask before uploading",
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AmoledTextPrimary
+                    )
                     Text(
                         if (askBeforeUpload) {
                             "A file VirusTotal has never seen can only be analyzed by uploading it. " +
@@ -2530,32 +2995,33 @@ fun SettingsScreen(
                                 "shared with VirusTotal's partners and cannot be withdrawn."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (askBeforeUpload) MaterialTheme.colorScheme.onSurfaceVariant
-                        else MaterialTheme.colorScheme.error
+                        color = if (askBeforeUpload) AmoledTextSecondary else AppleRed
                     )
                 }
                 Switch(
                     checked = askBeforeUpload,
-                    onCheckedChange = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        onSetAskBeforeUpload(it)
-                    }
+                    onCheckedChange = onSetAskBeforeUpload,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AmoledTextPrimary,
+                        checkedTrackColor = AppleGreen,
+                        uncheckedThumbColor = AmoledTextSecondary,
+                        uncheckedTrackColor = AmoledSurfaceHigh
+                    )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // App-Liste aufräumen: Chromes Webseiten-Verknüpfungen sind keine echten Apps.
+        // App list preferences
         Text(
             "App list",
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium,
+            color = AmoledTextSecondary
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+            shape = VetoShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
         ) {
             Row(
                 modifier = Modifier
@@ -2567,8 +3033,9 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Hide web app shortcuts",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyLarge
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AmoledTextPrimary
                     )
                     Text(
                         buildString {
@@ -2581,31 +3048,33 @@ fun SettingsScreen(
                             }
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = AmoledTextSecondary
                     )
                 }
                 Switch(
                     checked = hideWebApks,
-                    onCheckedChange = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        onSetHideWebApks(it)
-                    }
+                    onCheckedChange = onSetHideWebApks,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AmoledTextPrimary,
+                        checkedTrackColor = AppleGreen,
+                        uncheckedThumbColor = AmoledTextSecondary,
+                        uncheckedTrackColor = AmoledSurfaceHigh
+                    )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // AI Report Prompt (included at the top of exported/shared Markdown reports)
+        // AI Report Prompt
         Text(
             "AI report prompt",
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium,
+            color = AmoledTextSecondary
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+            shape = VetoShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
         ) {
             Column(
                 modifier = Modifier
@@ -2616,7 +3085,7 @@ fun SettingsScreen(
                 Text(
                     "Instructions added at the top of exported or shared .md reports so an AI assistant explains the scan result and gives its assessment.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AmoledTextSecondary
                 )
                 OutlinedTextField(
                     value = promptDraft,
@@ -2625,51 +3094,48 @@ fun SettingsScreen(
                     minLines = 4,
                     maxLines = 8,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium
+                    shape = VetoShapes.Input,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = AmoledSurfaceHigh,
+                        unfocusedContainerColor = AmoledSurfaceHigh,
+                        focusedBorderColor = AppleBlue,
+                        unfocusedBorderColor = AmoledDivider,
+                        focusedTextColor = AmoledTextPrimary,
+                        unfocusedTextColor = AmoledTextPrimary
+                    )
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TextButton(
-                        onClick = {
-                            triggerHaptic(view, HapticType.CLICK)
-                            onResetAiPrompt()
-                        },
+                        onClick = onResetAiPrompt,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Reset default")
+                        Text("Reset default", color = AmoledTextSecondary, fontWeight = FontWeight.Medium)
                     }
-                    Button(
-                        onClick = {
-                            triggerHaptic(view, HapticType.SUCCESS)
-                            onSetAiPrompt(promptDraft)
-                        },
+                    FlatButton(
+                        text = "Save prompt",
+                        icon = Icons.Default.Done,
                         enabled = promptDraft.isNotBlank() && promptDraft.trim() != aiPrompt.trim(),
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Save prompt", fontWeight = FontWeight.Bold)
-                    }
+                        onClick = { onSetAiPrompt(promptDraft) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
         // FAQ / Instructions
         Text(
             "How to get your key",
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium,
+            color = AmoledTextSecondary
         )
-
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            shape = VetoShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = AmoledSurface)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -2677,29 +3143,20 @@ fun SettingsScreen(
             ) {
                 Text(
                     "Create a free VirusTotal account, then open your profile menu (top-right) and choose “API key”. Copy the key shown there and paste it above.",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AmoledTextPrimary
                 )
                 Text(
                     "Note: the free key allows up to 4 lookups per minute by default.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AmoledTextSecondary
                 )
-                FilledTonalButton(
-                    onClick = {
-                        triggerHaptic(view, HapticType.CLICK)
-                        openUrl(context, VT_API_KEY_URL)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Get your API key", fontWeight = FontWeight.Bold)
-                }
+                FlatOutlinedButton(
+                    text = "Get your API key",
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                    onClick = { openUrl(context, VT_API_KEY_URL) },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

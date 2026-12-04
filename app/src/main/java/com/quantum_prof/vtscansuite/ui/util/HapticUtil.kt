@@ -10,55 +10,49 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 
 /**
- * Universelle Hilfsklasse für differenziertes Haptic-Feedback.
- *
- * Wichtig für Samsung/One UI: die früher genutzten Konstanten KEYBOARD_TAP/VIRTUAL_KEY
- * hängen an der Systemeinstellung „Tastatur-Vibration" (standardmäßig AUS) und lösen dort
- * gar nichts aus. Deshalb nutzen wir semantisch starke, geräteübergreifend zuverlässig
- * gerenderte Konstanten (CONTEXT_CLICK/CONFIRM/REJECT) plus FLAG_IGNORE_VIEW_SETTING und
- * fallen – falls die View-Haptik nichts ausführt – auf einen vordefinierten Vibrator-Effekt
- * zurück. So ist der Tap auf jedem Gerät spürbar.
+ * Differentiated haptic feedback helper.
+ * Tap/click feedback (HapticType.CLICK) is intentionally a no-op across the entire app,
+ * while scan-completion feedback (SUCCESS / WARNING and triggerScanComplete) remains active.
  */
 fun triggerHaptic(view: View, type: HapticType) {
+    if (type == HapticType.CLICK) return
+
     val constant = when (type) {
         HapticType.SUCCESS -> HapticFeedbackConstants.CONFIRM
         HapticType.WARNING -> HapticFeedbackConstants.REJECT
-        HapticType.CLICK -> HapticFeedbackConstants.CONTEXT_CLICK
+        HapticType.CLICK -> return
     }
 
-    // FLAG_IGNORE_VIEW_SETTING: auch feuern, wenn die View-eigene Haptik unterdrückt wäre.
     val performed = view.performHapticFeedback(
         constant,
         HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
     )
 
-    // Fallback für Geräte (z. B. Samsung One UI), die diese Konstanten ignorieren.
     if (!performed) {
         vibratePredefined(view.context, type)
     }
 }
 
 private fun vibratePredefined(context: Context, type: HapticType) {
+    if (type == HapticType.CLICK) return
     val vibrator = resolveVibrator(context) ?: return
     if (!vibrator.hasVibrator()) return
 
     val effectId = when (type) {
         HapticType.SUCCESS -> VibrationEffect.EFFECT_DOUBLE_CLICK
         HapticType.WARNING -> VibrationEffect.EFFECT_HEAVY_CLICK
-        HapticType.CLICK -> VibrationEffect.EFFECT_TICK
+        HapticType.CLICK -> return
     }
     runCatching { vibrator.vibrate(VibrationEffect.createPredefined(effectId)) }
 }
 
 /**
- * Deutliches, unterscheidbares Abschluss-Feedback nach einem Scan.
- * Erfolg: zwei kurze, sanfte Pulse. Fehler: drei längere, kräftigere Pulse.
+ * Distinct completion feedback once a scan finishes.
  */
 fun triggerScanComplete(context: Context, success: Boolean) {
     val vibrator = resolveVibrator(context) ?: return
     if (!vibrator.hasVibrator()) return
 
-    // timings: warte/vibriere abwechselnd (ms)
     val timings = if (success) longArrayOf(0, 28, 55, 28) else longArrayOf(0, 55, 45, 55, 45, 95)
     runCatching { vibrator.vibrate(VibrationEffect.createWaveform(timings, -1)) }
 }

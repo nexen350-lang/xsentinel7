@@ -59,8 +59,8 @@ object ScanNotifications {
             .setSmallIcon(R.drawable.ic_scan_notification)
             .setContentTitle("Waiting for your confirmation")
             .setContentText(
-                if (label.isBlank()) "Open Veto to continue the scan"
-                else "$label is unknown to VirusTotal. Open Veto to decide."
+                if (label.isBlank()) "Open Sentinel to continue the scan"
+                else "$label is unknown to VirusTotal. Open Sentinel to decide."
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)

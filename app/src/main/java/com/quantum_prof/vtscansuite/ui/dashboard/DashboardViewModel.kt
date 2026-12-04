@@ -82,6 +82,7 @@ class DashboardViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppListState.Loading)
 
     /** Lädt ein App-Icon, sobald eine Zeile sichtbar wird. */
+    val peekAppIcon: (String) -> ImageBitmap? = appIconLoader::peek
     val loadAppIcon: suspend (String) -> ImageBitmap? = appIconLoader::load
 
     /** Wie viele WebAPK-Verknüpfungen installiert sind (Text in den Einstellungen). */

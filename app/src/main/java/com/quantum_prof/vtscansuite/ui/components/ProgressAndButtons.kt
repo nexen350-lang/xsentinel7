@@ -8,8 +8,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -17,158 +21,208 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quantum_prof.vtscansuite.ui.theme.auroraBrush
-import com.quantum_prof.vtscansuite.ui.theme.onAuroraColor
-import com.quantum_prof.vtscansuite.ui.util.HapticType
-import com.quantum_prof.vtscansuite.ui.util.triggerHaptic
+import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
+import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextMuted
+import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
+import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
+import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 
 // ============================================================================
-//  EXPRESSIVE PROGRESS BAR – abgerundet, mit Aurora-Verlauf.
-//  progress == null  →  unbestimmte, gleitende Animation.
+//  FLAT PROGRESS BAR (Draw-phase only, zero per-frame recompositions)
 // ============================================================================
 @Composable
 fun ExpressiveProgressBar(
     progress: Float?,
     modifier: Modifier = Modifier,
-    brush: Brush = auroraBrush(),
-    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    height: androidx.compose.ui.unit.Dp = 12.dp
+    color: Color = AppleBlue,
+    trackColor: Color = AmoledSurfaceHigh,
+    height: Dp = 4.dp
 ) {
-    val density = LocalDensity.current
-    var containerWidthPx by remember { mutableIntStateOf(0) }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .onSizeChanged { containerWidthPx = it.width }
-            .clip(RoundedCornerShape(50))
-            .background(trackColor)
-    ) {
-        if (progress != null) {
-            // Sanftes, gleichmäßiges Nachführen ohne Federn/Überschwingen
-            val animated by animateFloatAsState(
-                targetValue = progress.coerceIn(0f, 1f),
-                animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 320,
-                    easing = FastOutSlowInEasing
-                ),
-                label = "progress"
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(50))
-                    .background(brush)
-            )
-        } else if (containerWidthPx > 0) {
-            val fullWidth = with(density) { containerWidthPx.toDp() }
-            val segment = fullWidth * 0.42f
-            val transition = rememberInfiniteTransition(label = "indeterminate")
-            val t by transition.animateFloat(
-                initialValue = 0f, targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    androidx.compose.animation.core.tween(1150, easing = FastOutSlowInEasing)
-                ),
-                label = "slide"
-            )
-            val x = (fullWidth + segment) * t - segment
-            Box(
-                modifier = Modifier
-                    .offset(x = x)
-                    .width(segment)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(50))
-                    .background(brush)
+    if (progress != null) {
+        val animated = animateFloatAsState(
+            targetValue = progress.coerceIn(0f, 1f),
+            animationSpec = tween(
+                durationMillis = 260,
+                easing = FastOutSlowInEasing
+            ),
+            label = "progress"
+        )
+        Canvas(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(50))
+                .background(trackColor)
+        ) {
+            val fillWidth = size.width * animated.value.coerceIn(0f, 1f)
+            if (fillWidth > 0f) {
+                val radius = size.height / 2f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset.Zero,
+                    size = Size(fillWidth, size.height),
+                    cornerRadius = CornerRadius(radius, radius)
+                )
+            }
+        }
+    } else {
+        val transition = rememberInfiniteTransition(label = "indeterminate")
+        val t = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(1050, easing = FastOutSlowInEasing)
+            ),
+            label = "slide"
+        )
+        Canvas(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(50))
+                .background(trackColor)
+        ) {
+            val segmentWidth = size.width * 0.42f
+            val startX = (size.width + segmentWidth) * t.value - segmentWidth
+            val radius = size.height / 2f
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(startX, 0f),
+                size = Size(segmentWidth, size.height),
+                cornerRadius = CornerRadius(radius, radius)
             )
         }
     }
 }
 
 // ============================================================================
-//  GRADIENT BUTTON – auffälliger Aurora-CTA mit Press-Animation.
+//  FLAT BUTTON – Apple-style solid flat CTA with render-phase press-scale
 // ============================================================================
 @Composable
-fun GradientButton(
+fun FlatButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    brush: Brush = auroraBrush(),
-    // Nicht fest weiß: der Verlauf folgt ab Android 12 dem Hintergrundbild und kann hell
-    // genug sein, dass weiße Schrift darauf verschwindet.
-    contentColor: Color = onAuroraColor()
+    containerColor: Color = AppleBlue,
+    contentColor: Color = AmoledTextPrimary
 ) {
-    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scale = animateFloatAsState(
         targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "ctaPress"
     )
 
-    val shape = RoundedCornerShape(50)
-    val bg: Modifier = if (enabled) {
-        Modifier.background(brush, shape)
-    } else {
-        Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), shape)
-    }
-    val effectiveContent = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val shape = VetoShapes.Button
+    val effectiveBg = if (enabled) containerColor else AmoledSurfaceHigh
+    val effectiveContent = if (enabled) contentColor else AmoledTextMuted
 
     Box(
         modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer {
+                val s = scale.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(shape)
-            .then(bg)
+            .background(effectiveBg, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
                 indication = LocalIndication.current
             ) {
-                triggerHaptic(view, HapticType.CLICK)
                 onClick()
             }
-            .padding(horizontal = 24.dp, vertical = 18.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
+                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
             }
-            Text(text, color = effectiveContent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(text, color = effectiveContent, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        }
+    }
+}
+
+// ============================================================================
+//  FLAT OUTLINED BUTTON – subtle hairline border with colored text
+// ============================================================================
+@Composable
+fun FlatOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    contentColor: Color = AppleBlue,
+    borderColor: Color = AmoledDivider
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "outlinedCtaPress"
+    )
+
+    val shape = VetoShapes.Button
+    val effectiveContent = if (enabled) contentColor else AmoledTextMuted
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                val s = scale.value
+                scaleX = s
+                scaleY = s
+            }
+            .clip(shape)
+            .border(BorderStroke(1.dp, borderColor), shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) {
+                onClick()
+            }
+            .padding(horizontal = 20.dp, vertical = 15.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, color = effectiveContent, fontWeight = FontWeight.Medium, fontSize = 15.sp)
         }
     }
 }

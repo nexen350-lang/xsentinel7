@@ -17,14 +17,38 @@ android {
         applicationId = "com.quantum_prof.vtscansuite"
         minSdk = 30
         targetSdk = 36
-        versionCode = 7
-        versionName = "3.0.1"
+        val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = if (ciRunNumber != null) 7 + ciRunNumber else 8
+        versionName = if (ciRunNumber != null) "3.1.$ciRunNumber" else "3.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val envStorePath = System.getenv("SIGNING_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+            val envStoreFile = envStorePath?.let { file(it) }?.takeIf { it.exists() }
+            val backupStoreFile = file("sentinel-backup-release.p12")
+
+            if (envStoreFile != null) {
+                storeFile = envStoreFile
+                System.getenv("SIGNING_STORE_TYPE")?.takeIf { it.isNotBlank() }?.let { storeType = it }
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            } else if (backupStoreFile.exists()) {
+                storeFile = backupStoreFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("BACKUP_KEYSTORE_PASSWORD") ?: "SentinelRelease2026"
+                keyAlias = System.getenv("BACKUP_KEY_ALIAS") ?: "sentinel"
+                keyPassword = System.getenv("BACKUP_KEY_PASSWORD") ?: "SentinelRelease2026"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
