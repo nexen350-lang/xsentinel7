@@ -89,6 +89,9 @@ class ReportMarkdownExporterTest {
                       "malware_names": ["Trojan.AndroidOS"]
                     }
                   },
+                  "popular_threat_classification": {
+                    "suggested_threat_label": "trojan.androidos/sample"
+                  },
                   "androguard": {
                     "Package": "com.example.sample",
                     "RiskIndicator": {
