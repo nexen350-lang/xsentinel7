@@ -212,6 +212,18 @@ class DashboardViewModel @Inject constructor(
 
     fun declineUpload() = scanManager.declineUpload()
 
+    fun chooseCachedOpen() = scanManager.chooseCachedOpen()
+
+    fun chooseCachedRescan() = scanManager.chooseCachedRescan()
+
+    fun cancelCachedChoice() = scanManager.cancelCachedChoice()
+
+    suspend fun findSavedForUri(uri: Uri): SavedScan? =
+        withContext(Dispatchers.IO) { scanManager.findSavedByUri(uri) }
+
+    fun findSavedForUrl(url: String, scans: List<SavedScan> = savedScans.value): SavedScan? =
+        scanManager.findSavedForUrl(scans, url)
+
     fun scanUrl(url: String) {
         if (url.isBlank()) return
         scanManager.scanUrl(url)
@@ -292,6 +304,7 @@ class DashboardViewModel @Inject constructor(
             sizeBytes = sizeBytes,
             isInstalledApp = subject == UploadSubject.INSTALLED_APP
         )
+        is ScanState.CachedMatch -> DashboardState.CachedMatch(cached, label)
     }
 
     private fun phaseMessage(phase: ScanPhase): String = when (phase) {

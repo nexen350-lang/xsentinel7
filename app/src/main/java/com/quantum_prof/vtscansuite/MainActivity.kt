@@ -212,7 +212,12 @@ class MainActivity : ComponentActivity() {
                                 onRefreshApps = { viewModel.refreshApps() },
                                 aiPrompt = aiPrompt,
                                 onSetAiPrompt = { viewModel.setAiPrompt(it) },
-                                onResetAiPrompt = { viewModel.resetAiPrompt() }
+                                onResetAiPrompt = { viewModel.resetAiPrompt() },
+                                onOpenCachedMatch = { viewModel.chooseCachedOpen() },
+                                onRescanCachedMatch = { viewModel.chooseCachedRescan() },
+                                onCancelCachedMatch = { viewModel.cancelCachedChoice() },
+                                onFindSavedForUri = { uri -> viewModel.findSavedForUri(uri) },
+                                onFindSavedForUrl = { url, scans -> viewModel.findSavedForUrl(url, scans) }
                             )
                         }
                     }

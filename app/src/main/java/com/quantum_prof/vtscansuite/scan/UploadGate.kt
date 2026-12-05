@@ -33,6 +33,9 @@ object UploadGate {
 /** Der Nutzer hat den Upload dieser Datei abgelehnt – kein Fehler, nur ein Abbruch. */
 class UploadDeclinedException : Exception("Upload cancelled. The file stayed on your device.")
 
+/** The user dismissed the smart-cache prompt before hitting the network. */
+class ScanCancelledException : Exception("Scan cancelled.")
+
 /**
  * System-APKs werden nie hochgeladen: sie gehören dem Hersteller, nicht dem Nutzer,
  * und können gerätespezifische Bestandteile enthalten.

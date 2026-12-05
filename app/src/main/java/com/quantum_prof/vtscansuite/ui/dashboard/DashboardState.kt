@@ -1,6 +1,7 @@
 package com.quantum_prof.vtscansuite.ui.dashboard
 
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
+import com.quantum_prof.vtscansuite.data.model.SavedScan
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.usecase.InstalledApp
 
@@ -37,5 +38,13 @@ sealed interface DashboardState {
         val label: String,
         val sizeBytes: Long,
         val isInstalledApp: Boolean
+    ) : DashboardState
+
+    /**
+     * Item was already scanned previously and exists in local history.
+     */
+    data class CachedMatch(
+        val saved: SavedScan,
+        val label: String
     ) : DashboardState
 }

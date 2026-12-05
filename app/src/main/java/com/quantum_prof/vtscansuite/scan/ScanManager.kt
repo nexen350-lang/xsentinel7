@@ -55,6 +55,22 @@ sealed interface ScanState {
         val sizeBytes: Long,
         val subject: UploadSubject
     ) : ScanState
+
+    /**
+     * A saved report for this exact file/app/URL already exists in local history.
+     * Pauses before making any VirusTotal API request so the user can open it offline
+     * (0 requests) or choose to rescan live (1 request).
+     */
+    data class CachedMatch(
+        val cached: SavedScan,
+        val label: String
+    ) : ScanState
+}
+
+enum class CachedScanChoice {
+    OPEN_SAVED,
+    RESCAN_LIVE,
+    CANCEL
 }
 
 /**
@@ -85,6 +101,10 @@ class ScanManager @Inject constructor(
     @Volatile
     private var uploadDecision: CompletableDeferred<Boolean>? = null
 
+    /** Pending smart-cache confirmation before making any API call. */
+    @Volatile
+    private var cachedDecision: CompletableDeferred<CachedScanChoice>? = null
+
     init {
         // Kopien ausgewählter Dateien werden nach jedem Scan gelöscht. Stirbt der Prozess
         // mitten im Scan, bleiben sie liegen – beim Start aufräumen (hier läuft noch kein Scan).
@@ -95,12 +115,53 @@ class ScanManager @Inject constructor(
         }
     }
 
+    /**
+     * Checks local SavedScans for a matching file SHA-256 directly from a ContentResolver stream,
+     * consuming 0 API requests and creating no temp file.
+     */
+    suspend fun findSavedByUri(uri: Uri): SavedScan? {
+        val hash = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                hashFileUseCase(stream)
+            }
+        }.getOrNull() ?: return null
+        return runCatching { savedScansRepository.findById(hash) }
+            .getOrNull()
+            ?.takeIf { !it.isUrl && it.report.data.attributes.lastAnalysisResults.isNotEmpty() }
+    }
+
+    /**
+     * Checks local SavedScans for a matching normalized URL in memory with 0 API requests.
+     */
+    fun findSavedForUrl(savedScans: List<SavedScan>, rawUrl: String): SavedScan? {
+        if (rawUrl.isBlank()) return null
+        val normalized = normalizeUrl(rawUrl)
+        val urlId = vtUrlId(normalized)
+        return savedScans.firstOrNull { saved ->
+            saved.isUrl &&
+                saved.report.data.attributes.lastAnalysisResults.isNotEmpty() &&
+                (
+                    saved.id == urlId ||
+                        saved.label.trim().equals(normalized, ignoreCase = true) ||
+                        saved.report.data.attributes.url?.trim()?.equals(normalized, ignoreCase = true) == true
+                    )
+        }
+    }
+
     fun scanUrl(url: String) = start(url.trim()) { onProgress, requireKey ->
         val normalized = normalizeUrl(url)
         val urlId = vtUrlId(normalized)
         val cached = runCatching { savedScansRepository.findUrl(normalized, urlId) }.getOrNull()
         if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
-            Result.success(ScanOutcome(cached.report, fromCache = true))
+            when (awaitCachedChoice(cached, url.trim())) {
+                CachedScanChoice.OPEN_SAVED ->
+                    Result.success(ScanOutcome(cached.report, fromCache = true))
+                CachedScanChoice.RESCAN_LIVE -> {
+                    val key = requireKey()
+                    repository.scanUrl(key, url, onProgress).map { ScanOutcome(it, fromCache = false) }
+                }
+                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
+            }
         } else {
             val key = requireKey()
             repository.scanUrl(key, url, onProgress).map { ScanOutcome(it, fromCache = false) }
@@ -129,6 +190,18 @@ class ScanManager @Inject constructor(
     /** Der Nutzer will diese Datei nicht hochladen – der Scan endet ohne Upload. */
     fun declineUpload() {
         uploadDecision?.complete(false)
+    }
+
+    fun chooseCachedOpen() {
+        cachedDecision?.complete(CachedScanChoice.OPEN_SAVED)
+    }
+
+    fun chooseCachedRescan() {
+        cachedDecision?.complete(CachedScanChoice.RESCAN_LIVE)
+    }
+
+    fun cancelCachedChoice() {
+        cachedDecision?.complete(CachedScanChoice.CANCEL)
     }
 
     /**
@@ -179,7 +252,13 @@ class ScanManager @Inject constructor(
             val hash = hashFileUseCase(file)
             val cached = runCatching { savedScansRepository.findById(hash) }.getOrNull()
             if (cached != null && !cached.isUrl && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
-                return Result.success(ScanOutcome(cached.report, fromCache = true))
+                when (awaitCachedChoice(cached, currentLabel.ifBlank { cached.label })) {
+                    CachedScanChoice.OPEN_SAVED ->
+                        return Result.success(ScanOutcome(cached.report, fromCache = true))
+                    CachedScanChoice.CANCEL ->
+                        return Result.failure(ScanCancelledException())
+                    CachedScanChoice.RESCAN_LIVE -> Unit
+                }
             }
 
             val key = requireKey()
@@ -251,6 +330,29 @@ class ScanManager @Inject constructor(
         }
     }
 
+    private suspend fun awaitCachedChoice(
+        cached: SavedScan,
+        displayLabel: String
+    ): CachedScanChoice {
+        val decision = CompletableDeferred<CachedScanChoice>()
+        cachedDecision = decision
+        _state.value = ScanState.CachedMatch(
+            cached = cached,
+            label = displayLabel.ifBlank { cached.label }
+        )
+        return try {
+            val choice = decision.await()
+            if (choice == CachedScanChoice.RESCAN_LIVE) {
+                _state.value = ScanState.Running(
+                    ScanPhase.CHECKING, null, System.currentTimeMillis(), currentLabel
+                )
+            }
+            choice
+        } finally {
+            cachedDecision = null
+        }
+    }
+
     private fun start(
         label: String,
         block: suspend (onProgress: ProgressCallback, requireKey: suspend () -> String) -> Result<ScanOutcome>
@@ -299,8 +401,8 @@ class ScanManager @Inject constructor(
                     }
                 },
                 onFailure = {
-                    // Eine abgelehnte Upload-Rückfrage ist kein Fehler, sondern ein Abbruch.
-                    if (it is UploadDeclinedException) ScanState.Idle
+                    // Eine abgelehnte Upload-Rückfrage oder abgebrochene Cache-Auswahl ist kein Fehler.
+                    if (it is UploadDeclinedException || it is ScanCancelledException) ScanState.Idle
                     else ScanState.Error(
                         message = it.localizedMessage ?: "Scan failed.",
                         label = label,
@@ -338,6 +440,10 @@ class ScanManager @Inject constructor(
         // wartende Scan für immer hängen.
         if (_state.value is ScanState.UploadConsent) {
             declineUpload()
+            return
+        }
+        if (_state.value is ScanState.CachedMatch) {
+            cancelCachedChoice()
             return
         }
         if (_state.value !is ScanState.Running) _state.value = ScanState.Idle

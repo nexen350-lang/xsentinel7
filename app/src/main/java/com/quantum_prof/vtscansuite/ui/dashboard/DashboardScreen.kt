@@ -135,6 +135,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.quantum_prof.vtscansuite.data.model.AppScanOutcome
 import com.quantum_prof.vtscansuite.data.model.AppScanRecord
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
@@ -235,7 +236,12 @@ fun DashboardScreen(
     onRefreshApps: () -> Unit = {},
     aiPrompt: String = "",
     onSetAiPrompt: (String) -> Unit = {},
-    onResetAiPrompt: () -> Unit = {}
+    onResetAiPrompt: () -> Unit = {},
+    onOpenCachedMatch: () -> Unit = {},
+    onRescanCachedMatch: () -> Unit = {},
+    onCancelCachedMatch: () -> Unit = {},
+    onFindSavedForUri: suspend (Uri) -> SavedScan? = { null },
+    onFindSavedForUrl: (String, List<SavedScan>) -> SavedScan? = { _, _ -> null }
 ) {
     var currentScreen by remember { mutableStateOf(DashboardSubScreen.Home) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
@@ -386,10 +392,15 @@ fun DashboardScreen(
                     DashboardSubScreen.UrlScan -> UrlScanScreen(
                         apiKeySaved = apiKeySaved,
                         clipboardUrl = clipboardUrl,
+                        savedScans = savedScans,
+                        onFindSavedForUrl = onFindSavedForUrl,
+                        onOpenSavedScan = { onOpenSavedScan(it) },
                         onScan = { onManualScan(it) }
                     )
                     DashboardSubScreen.CustomFileScan -> CustomFileScanScreen(
                         apiKeySaved = apiKeySaved,
+                        onFindSavedForUri = onFindSavedForUri,
+                        onOpenSavedScan = { onOpenSavedScan(it) },
                         onFileSelected = { onCustomFileSelected(it) }
                     )
                     DashboardSubScreen.InstalledApps -> InstalledAppsScreen(
@@ -559,6 +570,17 @@ fun DashboardScreen(
                     }
                 },
                 shape = VetoShapes.HeroCard
+            )
+        }
+
+        if (state is DashboardState.CachedMatch) {
+            CachedMatchDialog(
+                saved = state.saved,
+                displayLabel = state.label,
+                apiKeySaved = apiKeySaved,
+                onOpenSaved = onOpenCachedMatch,
+                onRescanLive = onRescanCachedMatch,
+                onCancel = onCancelCachedMatch
             )
         }
 
@@ -1090,9 +1112,15 @@ private fun ScanMethodWideCard(
 fun UrlScanScreen(
     apiKeySaved: Boolean,
     clipboardUrl: String?,
+    savedScans: List<SavedScan> = emptyList(),
+    onFindSavedForUrl: (String, List<SavedScan>) -> SavedScan? = { _, _ -> null },
+    onOpenSavedScan: (SavedScan) -> Unit = {},
     onScan: (String) -> Unit
 ) {
     var urlText by remember { mutableStateOf("") }
+    val matchedSaved = remember(urlText, savedScans) {
+        onFindSavedForUrl(urlText, savedScans)
+    }
 
     Column(
         modifier = Modifier
@@ -1190,12 +1218,19 @@ fun UrlScanScreen(
             }
         }
 
+        if (matchedSaved != null) {
+            SavedMatchBanner(
+                saved = matchedSaved,
+                onOpen = { onOpenSavedScan(matchedSaved) }
+            )
+        }
+
         Spacer(modifier = Modifier.weight(1f))
 
         FlatButton(
             text = "Analyze link",
             icon = Icons.AutoMirrored.Filled.Send,
-            enabled = urlText.isNotBlank() && apiKeySaved,
+            enabled = urlText.isNotBlank() && (apiKeySaved || matchedSaved != null),
             onClick = { onScan(urlText) },
             modifier = Modifier.fillMaxWidth()
         )
@@ -1208,11 +1243,19 @@ fun UrlScanScreen(
 @Composable
 fun CustomFileScanScreen(
     apiKeySaved: Boolean,
+    onFindSavedForUri: suspend (Uri) -> SavedScan? = { null },
+    onOpenSavedScan: (SavedScan) -> Unit = {},
     onFileSelected: (Uri) -> Unit
 ) {
     val context = LocalContext.current
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
+    var matchedSaved by remember { mutableStateOf<SavedScan?>(null) }
+
+    LaunchedEffect(selectedFileUri) {
+        val uri = selectedFileUri
+        matchedSaved = if (uri != null) onFindSavedForUri(uri) else null
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -1333,13 +1376,229 @@ fun CustomFileScanScreen(
             }
         }
 
+        matchedSaved?.let { saved ->
+            SavedMatchBanner(
+                saved = saved,
+                onOpen = { onOpenSavedScan(saved) }
+            )
+        }
+
         FlatButton(
             text = "Start security check",
             icon = Icons.Default.Shield,
-            enabled = selectedFileUri != null && apiKeySaved,
+            enabled = selectedFileUri != null && (apiKeySaved || matchedSaved != null),
             onClick = { selectedFileUri?.let { onFileSelected(it) } },
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun SavedMatchBanner(
+    saved: SavedScan,
+    onOpen: () -> Unit
+) {
+    val stats = saved.report.data.attributes.lastAnalysisStats
+    val flagged = stats.malicious + stats.suspicious
+    val (accent, tint, icon) = when {
+        stats.malicious > 0 -> Triple(AppleRed, TintRed, Icons.Default.GppBad)
+        stats.suspicious > 0 -> Triple(AppleOrange, TintOrange, Icons.Default.GppMaybe)
+        stats.total > 0 -> Triple(AppleGreen, TintGreen, Icons.Default.GppGood)
+        else -> Triple(AppleBlue, TintBlue, Icons.Default.History)
+    }
+    val summary = if (flagged > 0) {
+        "$flagged/${stats.total} flagged · ${relativeTime(saved.savedAt)}"
+    } else {
+        "No detections · ${relativeTime(saved.savedAt)}"
+    }
+
+    Card(
+        onClick = onOpen,
+        modifier = Modifier
+            .fillMaxWidth()
+            .frostedTintedGlass(
+                tintColor = tint,
+                accentColor = accent,
+                shape = VetoShapes.Card
+            ),
+        shape = VetoShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(VetoShapes.IconTile)
+                    .background(tint),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Already scanned (0 requests)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = accent
+                )
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmoledTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = "Open",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = AmoledTextPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun CachedMatchDialog(
+    saved: SavedScan,
+    displayLabel: String,
+    apiKeySaved: Boolean,
+    onOpenSaved: () -> Unit,
+    onRescanLive: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val stats = saved.report.data.attributes.lastAnalysisStats
+    val (accent, tint, icon) = when {
+        stats.malicious > 0 -> Triple(AppleRed, TintRed, Icons.Default.GppBad)
+        stats.suspicious > 0 -> Triple(AppleOrange, TintOrange, Icons.Default.GppMaybe)
+        stats.total > 0 -> Triple(AppleGreen, TintGreen, Icons.Default.GppGood)
+        else -> Triple(AppleBlue, TintBlue, Icons.Default.Shield)
+    }
+    val verdictText = when {
+        stats.malicious > 0 -> "${stats.malicious}/${stats.total} malicious"
+        stats.suspicious > 0 -> "${stats.suspicious}/${stats.total} suspicious"
+        stats.total > 0 -> "No detections (0/${stats.total})"
+        else -> "Saved report"
+    }
+
+    Dialog(onDismissRequest = onCancel) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(
+                    shape = VetoShapes.HeroCard,
+                    fillBrush = FrostedGlassOpaqueFillBrush
+                ),
+            shape = VetoShapes.HeroCard,
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(tint),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+                }
+
+                Text(
+                    text = "Already scanned before",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = AmoledTextPrimary,
+                    textAlign = TextAlign.Center
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .frostedGlass(
+                            shape = VetoShapes.Card,
+                            fillBrush = FrostedGlassHighFillBrush
+                        )
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = displayLabel.ifBlank { saved.label },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Pill(
+                            text = verdictText,
+                            container = tint,
+                            content = accent,
+                            icon = icon
+                        )
+                        Text(
+                            text = relativeTime(saved.savedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmoledTextSecondary
+                        )
+                    }
+                    Text(
+                        text = "Scanned on ${formatHistoryTimestamp(saved.savedAt, isToday = false)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmoledTextSecondary
+                    )
+                }
+
+                Text(
+                    text = "This item is already in History. Opening the saved report uses 0 API requests.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmoledTextSecondary,
+                    textAlign = TextAlign.Center
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FlatButton(
+                        text = "Open saved report (0 req)",
+                        icon = Icons.Default.History,
+                        onClick = onOpenSaved,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FlatOutlinedButton(
+                        text = if (apiKeySaved) "Rescan on VirusTotal (1 req)" else "Add API key to rescan",
+                        icon = Icons.Default.Refresh,
+                        enabled = apiKeySaved,
+                        onClick = onRescanLive,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(
+                        onClick = onCancel,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text("Cancel", color = AmoledTextSecondary, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
     }
 }
 

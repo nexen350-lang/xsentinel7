@@ -47,6 +47,7 @@ class ScanService : Service() {
                     // Der Scan wartet auf die Upload-Entscheidung: Dienst bleibt stehen,
                     // die Meldung sagt aber, worauf gewartet wird.
                     is ScanState.UploadConsent -> awaitConsent(state)
+                    is ScanState.CachedMatch -> Unit
                     is ScanState.Success -> {
                         ScanNotifications.showResult(this@ScanService, resultTitle(state), resultText(state))
                         finish()
