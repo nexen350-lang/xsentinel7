@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -70,8 +71,8 @@ import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import kotlin.math.roundToInt
 
 /**
- * Free-floating, edge-draggable 3D glass keycap button displaying the untouched custom AI artwork
- * and opening a frosted glass menu offering "Export report" and "Share report".
+ * Free-floating, edge-draggable rounded 3D glass keycap button with luminous chromatic edges
+ * displaying the untouched custom AI artwork and opening a frosted menu for report export/share.
  */
 @Composable
 fun DraggableAiFloatingButton(
@@ -89,8 +90,10 @@ fun DraggableAiFloatingButton(
     var offsetY by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
 
-    val fabSizeDp = 62.dp
-    val fabShape = RoundedCornerShape(18.dp)
+    val fabSizeDp = 64.dp
+    val cornerDp = 21.dp
+    val fabShape = RoundedCornerShape(cornerDp)
+    val innerShape = RoundedCornerShape(19.dp)
     val fabSizePx = with(density) { fabSizeDp.toPx() }
     val defaultInsetRightPx = with(density) { 14.dp.toPx() }
     val defaultInsetBottomPx = with(density) { 104.dp.toPx() }
@@ -100,14 +103,24 @@ fun DraggableAiFloatingButton(
     val depressed = isPressed || isDragging
 
     val scale by animateFloatAsState(
-        targetValue = if (depressed) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (depressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
         label = "ai3dScale"
     )
     val pressDepthDp by animateDpAsState(
-        targetValue = if (depressed) 2.5.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (depressed) 3.5.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
         label = "ai3dDepth"
+    )
+    val lipHeightDp by animateDpAsState(
+        targetValue = if (depressed) 1.5.dp else 4.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        label = "ai3dLip"
+    )
+    val tiltX by animateFloatAsState(
+        targetValue = if (depressed) -7f else 0f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        label = "ai3dTilt"
     )
 
     Box(
@@ -153,45 +166,92 @@ fun DraggableAiFloatingButton(
                             scaleX = scale
                             scaleY = scale
                             translationY = pressDepthDp.toPx()
+                            rotationX = tiltX
+                            cameraDistance = 12f * density.density
                         }
                         .drawBehind {
-                            // 3D floating cast shadow + subtle chromatic backlight halo
-                            val radiusPx = 18.dp.toPx()
-                            val dropOffsetPx = (if (depressed) 2.5.dp else 6.dp).toPx()
-                            val auraPadPx = (if (depressed) 5.dp else 9.dp).toPx()
+                            val rPx = cornerDp.toPx()
+                            val dropY = (if (depressed) 3.dp else 8.dp).toPx()
+                            val glowSpread = (if (depressed) 8.dp else 12.dp).toPx()
 
+                            // 1. Deep 3D floating drop shadow beneath the keycap
                             drawRoundRect(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0xCC000000),
-                                        Color(0x66000000),
+                                        Color(0xEB000000),
+                                        Color(0x99000000),
                                         Color.Transparent
                                     ),
-                                    center = Offset(size.width / 2f, size.height / 2f + dropOffsetPx),
-                                    radius = size.maxDimension * 0.78f
+                                    center = Offset(size.width / 2f, size.height / 2f + dropY),
+                                    radius = size.maxDimension * 0.85f
                                 ),
-                                topLeft = Offset(-auraPadPx * 0.4f, dropOffsetPx * 0.5f - auraPadPx * 0.2f),
-                                size = Size(size.width + auraPadPx * 0.8f, size.height + auraPadPx * 1.1f),
-                                cornerRadius = CornerRadius(radiusPx + auraPadPx * 0.4f, radiusPx + auraPadPx * 0.4f)
+                                topLeft = Offset(-glowSpread * 0.45f, dropY * 0.45f),
+                                size = Size(size.width + glowSpread * 0.9f, size.height + glowSpread * 1.1f),
+                                cornerRadius = CornerRadius(rPx + glowSpread * 0.45f, rPx + glowSpread * 0.45f)
                             )
 
+                            // 2. Multi-point luminous edge halo matching the artwork's spectrum
                             drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0x36FF9F0A),
-                                        Color(0x2EFF2D55),
-                                        Color(0x420A84FF)
-                                    ),
-                                    start = Offset.Zero,
-                                    end = Offset(size.width, size.height)
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0x66FF9F0A), Color.Transparent),
+                                    center = Offset(size.width * 0.14f, size.height * 0.16f),
+                                    radius = size.maxDimension * 0.72f
                                 ),
-                                topLeft = Offset(-2.dp.toPx(), -1.5.dp.toPx()),
-                                size = Size(size.width + 4.dp.toPx(), size.height + 5.dp.toPx()),
-                                cornerRadius = CornerRadius(radiusPx + 2.dp.toPx(), radiusPx + 2.dp.toPx())
+                                topLeft = Offset(-glowSpread, -glowSpread),
+                                size = Size(size.width + glowSpread * 2f, size.height + glowSpread * 2f),
+                                cornerRadius = CornerRadius(rPx + glowSpread, rPx + glowSpread)
+                            )
+                            drawRoundRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0x66FF375F), Color.Transparent),
+                                    center = Offset(size.width * 0.86f, size.height * 0.28f),
+                                    radius = size.maxDimension * 0.72f
+                                ),
+                                topLeft = Offset(-glowSpread, -glowSpread),
+                                size = Size(size.width + glowSpread * 2f, size.height + glowSpread * 2f),
+                                cornerRadius = CornerRadius(rPx + glowSpread, rPx + glowSpread)
+                            )
+                            drawRoundRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0x700A84FF), Color.Transparent),
+                                    center = Offset(size.width * 0.24f, size.height * 0.88f),
+                                    radius = size.maxDimension * 0.74f
+                                ),
+                                topLeft = Offset(-glowSpread, -glowSpread),
+                                size = Size(size.width + glowSpread * 2f, size.height + glowSpread * 2f),
+                                cornerRadius = CornerRadius(rPx + glowSpread, rPx + glowSpread)
+                            )
+                            drawRoundRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0x66BF5AF2), Color.Transparent),
+                                    center = Offset(size.width * 0.82f, size.height * 0.84f),
+                                    radius = size.maxDimension * 0.72f
+                                ),
+                                topLeft = Offset(-glowSpread, -glowSpread),
+                                size = Size(size.width + glowSpread * 2f, size.height + glowSpread * 2f),
+                                cornerRadius = CornerRadius(rPx + glowSpread, rPx + glowSpread)
+                            )
+
+                            // 3. Crisp luminous neon-glass perimeter aura stroke
+                            val rimPad = 1.6.dp.toPx()
+                            drawRoundRect(
+                                brush = Brush.sweepGradient(
+                                    0.00f to Color(0xCCFF375F),
+                                    0.22f to Color(0xCCBF5AF2),
+                                    0.40f to Color(0xDD0A84FF),
+                                    0.62f to Color(0xCCFF9F0A),
+                                    0.80f to Color(0xCCFF453A),
+                                    1.00f to Color(0xCCFF375F),
+                                    center = Offset(size.width / 2f, size.height / 2f)
+                                ),
+                                topLeft = Offset(-rimPad, -rimPad),
+                                size = Size(size.width + rimPad * 2f, size.height + rimPad * 2f),
+                                cornerRadius = CornerRadius(rPx + rimPad, rPx + rimPad),
+                                style = Stroke(width = 2.6.dp.toPx())
                             )
                         }
                 ) {
-                    // 3D recessed base lip under the keycap for physical thickness
+                    // 4. Sculpted 3D extruded base chassis for pronounced physical height & edge bevel
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -199,12 +259,29 @@ fun DraggableAiFloatingButton(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0xFF2B2B30),
-                                        Color(0xFF0A0A0C)
+                                        Color(0xFF44444D),
+                                        Color(0xFF202026),
+                                        Color(0xFF0A0A0D)
                                     )
                                 )
                             )
-                            .padding(bottom = if (depressed) 1.dp else 2.5.dp)
+                            .border(
+                                width = 0.8.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.55f),
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color(0x770A84FF)
+                                    )
+                                ),
+                                shape = fabShape
+                            )
+                            .padding(
+                                start = 1.5.dp,
+                                end = 1.5.dp,
+                                top = 1.2.dp,
+                                bottom = lipHeightDp
+                            )
                     ) {
                         Surface(
                             onClick = { menuExpanded = true },
@@ -212,17 +289,18 @@ fun DraggableAiFloatingButton(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .border(
-                                    width = 1.1.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.48f),
-                                            Color.White.copy(alpha = 0.14f),
-                                            Color(0x440A84FF)
-                                        )
+                                    width = 1.25.dp,
+                                    brush = Brush.sweepGradient(
+                                        0.00f to Color(0xBFFF375F),
+                                        0.24f to Color(0xBFBF5AF2),
+                                        0.40f to Color(0xCF0A84FF),
+                                        0.62f to Color(0xBFFF9F0A),
+                                        0.80f to Color(0xBFFF453A),
+                                        1.00f to Color(0xBFFF375F)
                                     ),
-                                    shape = fabShape
+                                    shape = innerShape
                                 ),
-                            shape = fabShape,
+                            shape = innerShape,
                             color = AmoledBlack,
                             shadowElevation = 0.dp,
                             tonalElevation = 0.dp
@@ -234,39 +312,64 @@ fun DraggableAiFloatingButton(
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .clip(fabShape)
+                                        .clip(innerShape)
                                 )
 
-                                // Convex 3D crystal dome sheen along the top surface
+                                // 5. Convex 3D crystal dome sheen along the upper curve
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(26.dp)
+                                        .height(28.dp)
                                         .align(Alignment.TopCenter)
                                         .padding(horizontal = 2.dp, vertical = 1.dp)
-                                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 28.dp, bottomEnd = 28.dp))
+                                        .clip(
+                                            RoundedCornerShape(
+                                                topStart = 18.dp,
+                                                topEnd = 18.dp,
+                                                bottomStart = 30.dp,
+                                                bottomEnd = 30.dp
+                                            )
+                                        )
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
-                                                    Color.White.copy(alpha = 0.22f),
-                                                    Color.White.copy(alpha = 0.06f),
+                                                    Color.White.copy(alpha = 0.30f),
+                                                    Color.White.copy(alpha = 0.09f),
                                                     Color.Transparent
                                                 )
                                             )
                                         )
                                 )
 
-                                // Bottom inner shadow curve for 3D spherical/keycap depth
+                                // Top-edge razor specular highlight for glassy 3D lip
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(10.dp)
+                                        .height(3.dp)
+                                        .align(Alignment.TopCenter)
+                                        .padding(horizontal = 8.dp)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    Color.White.copy(alpha = 0.45f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                )
+
+                                // Bottom inner concavity shadow for 3D spherical keycap depth
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(12.dp)
                                         .align(Alignment.BottomCenter)
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
                                                     Color.Transparent,
-                                                    Color.Black.copy(alpha = 0.36f)
+                                                    Color.Black.copy(alpha = 0.48f)
                                                 )
                                             )
                                         )
