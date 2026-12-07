@@ -75,10 +75,10 @@ fun AiAnalysisDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
                 .frostedGlass(
-                    shape = VetoShapes.Sheet,
-                    brush = FrostedGlassOpaqueFillBrush
+                    shape = VetoShapes.HeroCard,
+                    fillBrush = FrostedGlassOpaqueFillBrush
                 ),
-            shape = VetoShapes.Sheet,
+            shape = VetoShapes.HeroCard,
             color = Color.Transparent
         ) {
             Column(

@@ -1,7 +1,6 @@
 package com.quantum_prof.vtscansuite.ui.util
 
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
-import com.quantum_prof.vtscansuite.data.model.asDisplayString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull

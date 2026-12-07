@@ -6,10 +6,8 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.quantum_prof.vtscansuite.data.model.EngineResult
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
-import com.quantum_prof.vtscansuite.data.model.asDisplayString
 import com.quantum_prof.vtscansuite.data.repository.PrefsRepository
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
