@@ -42,22 +42,36 @@ jobs:
       - name: Configure release signing keystore
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_TYPE: ${{ secrets.SIGNING_STORE_TYPE }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
+          KEYSTORE_PATH="${{ runner.temp }}/sentinel-release.keystore"
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "Using primary signing keystore from GitHub Secrets."
-            KEYSTORE_PATH="${{ runner.temp }}/sentinel-release.keystore"
-            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$KEYSTORE_PATH"
             echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            if [ -n "$SIGNING_STORE_TYPE" ]; then
+              echo "SIGNING_STORE_TYPE=$SIGNING_STORE_TYPE" >> "$GITHUB_ENV"
+            fi
             echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
             keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | grep -E "Alias|SHA256" || true
+          elif [ -f "debug.keystore.base64" ]; then
+            echo "Using fixed repository keystore (debug.keystore.base64) for consistent release signing."
+            tr -d '\r\n' < debug.keystore.base64 | base64 --decode > "$KEYSTORE_PATH"
+            echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "SIGNING_STORE_TYPE=PKCS12" >> "$GITHUB_ENV"
+            echo "SIGNING_STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+            keytool -list -v -keystore "$KEYSTORE_PATH" -storetype PKCS12 -storepass android -alias androiddebugkey | grep -E "Alias|SHA256" || true
           else
-            echo "No signing secret configured; release APK will be built unsigned."
+            echo "No signing keystore available; release APK will be built unsigned."
             echo "HAS_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
           fi
 
@@ -71,7 +85,8 @@ jobs:
             echo "Error: Debug APK not found at $DEBUG_SRC"
             exit 1
           fi
-          DEBUG_APK="app/build/outputs/apk/debug/Sentinel-v3.1.${GITHUB_RUN_NUMBER}-debug.apk"
+          RELEASE_VER="${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}"
+          DEBUG_APK="app/build/outputs/apk/debug/Sentinel-${RELEASE_VER}-debug.apk"
           cp "$DEBUG_SRC" "$DEBUG_APK"
           ls -lh "$DEBUG_APK"
 
@@ -95,12 +110,16 @@ jobs:
             exit 1
           fi
           if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
-            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-            if [ -n "$APKSIGNER" ]; then
-              "$APKSIGNER" verify --print-certs "$APK_SRC"
+            SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR/build-tools" ]; then
+              APKSIGNER=$(find "$SDK_DIR/build-tools" -name apksigner | sort -V | tail -n 1)
+              if [ -n "$APKSIGNER" ]; then
+                "$APKSIGNER" verify --print-certs "$APK_SRC"
+              fi
             fi
           fi
-          RELEASE_APK="app/build/outputs/apk/release/Sentinel-v3.1.${GITHUB_RUN_NUMBER}-release.apk"
+          RELEASE_VER="${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}"
+          RELEASE_APK="app/build/outputs/apk/release/Sentinel-${RELEASE_VER}-release.apk"
           cp "$APK_SRC" "$RELEASE_APK"
           ls -lh "$RELEASE_APK"
 

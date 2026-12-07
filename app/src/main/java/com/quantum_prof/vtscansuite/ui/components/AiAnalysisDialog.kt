@@ -44,10 +44,21 @@ import com.quantum_prof.vtscansuite.ui.theme.TintPurple
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 
+import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
+import com.quantum_prof.vtscansuite.ui.theme.TintOrange
+
 sealed interface AiAnalysisState {
     data object Idle : AiAnalysisState
-    data class Loading(val label: String) : AiAnalysisState
-    data class Success(val label: String, val analysis: String) : AiAnalysisState
+    data class Loading(
+        val label: String,
+        val statusMessage: String = "Analyzing VirusTotal report with Gemini…"
+    ) : AiAnalysisState
+    data class Success(
+        val label: String,
+        val analysis: String,
+        val modelUsed: String = "",
+        val fallbackFrom: String? = null
+    ) : AiAnalysisState
     data class Error(val label: String, val message: String) : AiAnalysisState
 }
 
@@ -149,7 +160,7 @@ fun AiAnalysisDialog(
                                 strokeWidth = 3.dp
                             )
                             Text(
-                                text = "Analyzing VirusTotal report with Gemini…",
+                                text = state.statusMessage,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AmoledTextSecondary
                             )
@@ -180,11 +191,41 @@ fun AiAnalysisDialog(
                     }
 
                     is AiAnalysisState.Success -> {
+                        if (state.modelUsed.isNotBlank()) {
+                            val badgeText = if (state.fallbackFrom != null) {
+                                "Model: ${state.modelUsed} (auto-switched from ${state.fallbackFrom})"
+                            } else {
+                                "Model: ${state.modelUsed}"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(VetoShapes.Input)
+                                    .background(if (state.fallbackFrom != null) TintOrange else TintPurple)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = if (state.fallbackFrom != null) AppleOrange else ApplePurple,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AmoledTextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                         SelectionContainer {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 120.dp, max = 440.dp)
+                                    .heightIn(min = 120.dp, max = 420.dp)
                                     .verticalScroll(rememberScrollState())
                             ) {
                                 Text(

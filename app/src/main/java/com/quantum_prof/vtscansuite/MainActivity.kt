@@ -109,6 +109,10 @@ class MainActivity : ComponentActivity() {
                     val webApkCount by viewModel.webApkCount.collectAsState()
                     val aiPrompt by viewModel.aiPrompt.collectAsState()
                     val geminiApiKey by viewModel.geminiApiKey.collectAsState()
+                    val geminiModel by viewModel.geminiModel.collectAsState()
+                    val availableGeminiModels by viewModel.availableGeminiModels.collectAsState()
+                    val geminiModelsLoading by viewModel.geminiModelsLoading.collectAsState()
+                    val geminiTestState by viewModel.geminiTestState.collectAsState()
                     val aiAnalysisState by viewModel.aiAnalysisState.collectAsState()
                     val context = LocalContext.current
 
@@ -219,6 +223,13 @@ class MainActivity : ComponentActivity() {
                                 onResetAiPrompt = { viewModel.resetAiPrompt() },
                                 geminiApiKeySaved = geminiApiKey.isNotEmpty(),
                                 onSaveGeminiApiKey = { viewModel.saveGeminiApiKey(it) },
+                                selectedGeminiModel = geminiModel,
+                                availableGeminiModels = availableGeminiModels,
+                                geminiModelsLoading = geminiModelsLoading,
+                                geminiTestState = geminiTestState,
+                                onSelectGeminiModel = { viewModel.setGeminiModel(it) },
+                                onRefreshGeminiModels = { viewModel.refreshGeminiModels(it) },
+                                onTestGeminiApi = { viewModel.testGeminiApi(it) },
                                 onOpenCachedMatch = { viewModel.chooseCachedOpen() },
                                 onRescanCachedMatch = { viewModel.chooseCachedRescan() },
                                 onCancelCachedMatch = { viewModel.cancelCachedChoice() },

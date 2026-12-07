@@ -8,6 +8,7 @@ import com.quantum_prof.vtscansuite.data.model.AppScanRecord
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.SavedScan
 import com.quantum_prof.vtscansuite.data.model.savedScanFrom
+import com.quantum_prof.vtscansuite.data.remote.GeminiModelInfo
 import com.quantum_prof.vtscansuite.data.remote.GeminiReportAnalyzer
 import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
 import com.quantum_prof.vtscansuite.data.repository.AppScanCacheRepository
@@ -41,6 +42,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+
+sealed interface GeminiTestState {
+    data object Idle : GeminiTestState
+    data class Testing(val statusMessage: String = "Testing Gemini API…") : GeminiTestState
+    data class Success(
+        val message: String,
+        val modelUsed: String,
+        val fallbackFrom: String? = null,
+        val modelCount: Int = 0
+    ) : GeminiTestState
+    data class Error(val message: String) : GeminiTestState
+}
 
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
@@ -131,6 +144,22 @@ class DashboardViewModel @Inject constructor(
             initialValue = ""
         )
 
+    val geminiModel: StateFlow<String> = prefsRepository.geminiModelFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = PrefsRepository.DEFAULT_GEMINI_MODEL
+        )
+
+    private val _availableGeminiModels = MutableStateFlow(geminiAnalyzer.defaultModels())
+    val availableGeminiModels: StateFlow<List<GeminiModelInfo>> = _availableGeminiModels.asStateFlow()
+
+    private val _geminiModelsLoading = MutableStateFlow(false)
+    val geminiModelsLoading: StateFlow<Boolean> = _geminiModelsLoading.asStateFlow()
+
+    private val _geminiTestState = MutableStateFlow<GeminiTestState>(GeminiTestState.Idle)
+    val geminiTestState: StateFlow<GeminiTestState> = _geminiTestState.asStateFlow()
+
     private val _aiAnalysisState = MutableStateFlow<AiAnalysisState>(AiAnalysisState.Idle)
     val aiAnalysisState: StateFlow<AiAnalysisState> = _aiAnalysisState.asStateFlow()
 
@@ -199,7 +228,81 @@ class DashboardViewModel @Inject constructor(
     fun saveGeminiApiKey(key: String) {
         viewModelScope.launch(Dispatchers.IO) {
             prefsRepository.saveGeminiApiKey(key)
+            _geminiTestState.value = GeminiTestState.Idle
+            val trimmed = key.trim()
+            if (trimmed.isNotEmpty()) {
+                refreshGeminiModels(trimmed)
+            }
         }
+    }
+
+    fun setGeminiModel(modelId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.setGeminiModel(modelId)
+        }
+    }
+
+    fun refreshGeminiModels(overrideKey: String? = null) {
+        val key = overrideKey?.trim()?.takeIf { it.isNotEmpty() } ?: geminiApiKey.value
+        if (key.isBlank()) {
+            _geminiTestState.value = GeminiTestState.Error("Enter or save a Gemini API key to load available models.")
+            return
+        }
+        viewModelScope.launch {
+            _geminiModelsLoading.value = true
+            geminiAnalyzer.fetchAvailableModels(key)
+                .onSuccess { models ->
+                    _availableGeminiModels.value = models
+                }
+                .onFailure { err ->
+                    _geminiTestState.value = GeminiTestState.Error(
+                        err.message ?: "Failed to fetch available Gemini models."
+                    )
+                }
+            _geminiModelsLoading.value = false
+        }
+    }
+
+    fun testGeminiApi(overrideKey: String? = null, modelId: String = geminiModel.value) {
+        val key = overrideKey?.trim()?.takeIf { it.isNotEmpty() } ?: geminiApiKey.value
+        if (key.isBlank()) {
+            _geminiTestState.value = GeminiTestState.Error("Enter or save a Gemini API key first.")
+            return
+        }
+        viewModelScope.launch {
+            _geminiTestState.value = GeminiTestState.Testing("Testing $modelId…")
+            _geminiModelsLoading.value = true
+            val result = geminiAnalyzer.testConnection(
+                apiKey = key,
+                preferredModel = modelId,
+                onStatusUpdate = { status ->
+                    _geminiTestState.value = GeminiTestState.Testing(status)
+                }
+            )
+            _geminiModelsLoading.value = false
+            if (result.availableModels.isNotEmpty()) {
+                _availableGeminiModels.value = result.availableModels
+            }
+            if (result.success) {
+                if (result.fallbackFrom != null && result.modelUsed.isNotBlank()) {
+                    withContext(Dispatchers.IO) {
+                        prefsRepository.setGeminiModel(result.modelUsed)
+                    }
+                }
+                _geminiTestState.value = GeminiTestState.Success(
+                    message = result.message,
+                    modelUsed = result.modelUsed,
+                    fallbackFrom = result.fallbackFrom,
+                    modelCount = result.availableModels.size
+                )
+            } else {
+                _geminiTestState.value = GeminiTestState.Error(result.message)
+            }
+        }
+    }
+
+    fun clearGeminiTestState() {
+        _geminiTestState.value = GeminiTestState.Idle
     }
 
     fun analyzeReportWithAi(report: FileReportResponse, label: String) {
@@ -216,7 +319,11 @@ class DashboardViewModel @Inject constructor(
             )
             return
         }
-        _aiAnalysisState.value = AiAnalysisState.Loading(display)
+        val preferred = geminiModel.value
+        _aiAnalysisState.value = AiAnalysisState.Loading(
+            label = display,
+            statusMessage = "Analyzing VirusTotal report with $preferred…"
+        )
         viewModelScope.launch {
             val markdown = withContext(Dispatchers.Default) {
                 ReportMarkdownExporter.buildMarkdown(
@@ -225,9 +332,29 @@ class DashboardViewModel @Inject constructor(
                     aiPrompt = aiPrompt.value
                 )
             }
-            geminiAnalyzer.analyze(key, markdown)
-                .onSuccess { text ->
-                    _aiAnalysisState.value = AiAnalysisState.Success(display, text)
+            geminiAnalyzer.analyze(
+                apiKey = key,
+                markdownReport = markdown,
+                preferredModel = preferred,
+                onStatusUpdate = { status ->
+                    _aiAnalysisState.value = AiAnalysisState.Loading(
+                        label = display,
+                        statusMessage = status
+                    )
+                }
+            )
+                .onSuccess { res ->
+                    if (res.fallbackFrom != null && res.modelUsed.isNotBlank()) {
+                        withContext(Dispatchers.IO) {
+                            prefsRepository.setGeminiModel(res.modelUsed)
+                        }
+                    }
+                    _aiAnalysisState.value = AiAnalysisState.Success(
+                        label = display,
+                        analysis = res.text,
+                        modelUsed = res.modelUsed,
+                        fallbackFrom = res.fallbackFrom
+                    )
                 }
                 .onFailure { err ->
                     _aiAnalysisState.value = AiAnalysisState.Error(

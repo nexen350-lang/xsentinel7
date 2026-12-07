@@ -1,27 +1,43 @@
 // ui/dashboard/SettingsScreen.kt
 package com.quantum_prof.vtscansuite.ui.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,13 +55,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.quantum_prof.vtscansuite.data.remote.GeminiModelInfo
+import com.quantum_prof.vtscansuite.data.remote.GeminiReportAnalyzer
 import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
@@ -58,8 +78,12 @@ import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
+import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
+import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
+import com.quantum_prof.vtscansuite.ui.theme.TintPurple
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import com.quantum_prof.vtscansuite.ui.util.VT_API_KEY_URL
@@ -82,13 +106,21 @@ fun SettingsScreen(
     onSetAiPrompt: (String) -> Unit = {},
     onResetAiPrompt: () -> Unit = {},
     geminiApiKeySaved: Boolean = false,
-    onSaveGeminiApiKey: (String) -> Unit = {}
+    onSaveGeminiApiKey: (String) -> Unit = {},
+    selectedGeminiModel: String = GeminiReportAnalyzer.DEFAULT_MODEL,
+    availableGeminiModels: List<GeminiModelInfo> = GeminiReportAnalyzer.DEFAULT_MODELS,
+    geminiModelsLoading: Boolean = false,
+    geminiTestState: GeminiTestState = GeminiTestState.Idle,
+    onSelectGeminiModel: (String) -> Unit = {},
+    onRefreshGeminiModels: (String?) -> Unit = {},
+    onTestGeminiApi: (String?) -> Unit = {}
 ) {
     val context = LocalContext.current
     var keyInput by remember { mutableStateOf("") }
     var keyVisible by remember { mutableStateOf(false) }
     var geminiKeyInput by remember { mutableStateOf("") }
     var geminiKeyVisible by remember { mutableStateOf(false) }
+    var modelsExpanded by remember { mutableStateOf(false) }
     var promptDraft by remember { mutableStateOf(aiPrompt) }
     LaunchedEffect(aiPrompt) {
         promptDraft = aiPrompt
@@ -439,6 +471,281 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                // Test Gemini API button (works with typed key or saved key)
+                val canTestGemini = (geminiKeyInput.isNotBlank() || geminiApiKeySaved) &&
+                    geminiTestState !is GeminiTestState.Testing
+                FlatOutlinedButton(
+                    text = if (geminiTestState is GeminiTestState.Testing) "Testing Gemini API…" else "Test Gemini API",
+                    icon = Icons.Default.Science,
+                    enabled = canTestGemini,
+                    contentColor = ApplePurple,
+                    borderColor = ApplePurple.copy(alpha = 0.45f),
+                    onClick = {
+                        onTestGeminiApi(geminiKeyInput.takeIf { it.isNotBlank() })
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Live test status banner
+                when (geminiTestState) {
+                    is GeminiTestState.Testing -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(VetoShapes.Input)
+                                .background(TintPurple)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = ApplePurple,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = geminiTestState.statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AmoledTextPrimary
+                            )
+                        }
+                    }
+
+                    is GeminiTestState.Success -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(VetoShapes.Input)
+                                .background(TintGreen)
+                                .border(
+                                    BorderStroke(0.75.dp, AppleGreen.copy(alpha = 0.4f)),
+                                    VetoShapes.Input
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Done,
+                                contentDescription = null,
+                                tint = AppleGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = geminiTestState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = AmoledTextPrimary
+                                )
+                                if (geminiTestState.modelCount > 0) {
+                                    Text(
+                                        text = "${geminiTestState.modelCount} available models loaded • Auto-retry & fallback active",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AppleGreen
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    is GeminiTestState.Error -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(VetoShapes.Input)
+                                .background(TintRed)
+                                .border(
+                                    BorderStroke(0.75.dp, AppleRed.copy(alpha = 0.4f)),
+                                    VetoShapes.Input
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = AppleRed,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = geminiTestState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AmoledTextPrimary
+                            )
+                        }
+                    }
+
+                    GeminiTestState.Idle -> Unit
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = GlassBorderSubtle)
+
+                // Available Gemini models selector + refresh
+                val activeModelInfo = availableGeminiModels.firstOrNull { it.id == selectedGeminiModel }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Gemini model",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary
+                        )
+                        Text(
+                            text = "Auto-retries when busy and switches model if unavailable",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmoledTextSecondary
+                        )
+                    }
+                    IconButton(
+                        enabled = (geminiKeyInput.isNotBlank() || geminiApiKeySaved) && !geminiModelsLoading,
+                        onClick = {
+                            onRefreshGeminiModels(geminiKeyInput.takeIf { it.isNotBlank() })
+                            modelsExpanded = true
+                        }
+                    ) {
+                        if (geminiModelsLoading) {
+                            CircularProgressIndicator(
+                                color = AppleBlue,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh available models",
+                                tint = if (geminiKeyInput.isNotBlank() || geminiApiKeySaved) AppleBlue else AmoledTextSecondary
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(VetoShapes.Input)
+                        .background(AmoledSurfaceHigh)
+                        .border(0.75.dp, GlassBorderSubtle, VetoShapes.Input)
+                        .clickable { modelsExpanded = !modelsExpanded }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = ApplePurple,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeModelInfo?.displayName ?: selectedGeminiModel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = selectedGeminiModel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmoledTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "${availableGeminiModels.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppleBlue,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = if (modelsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (modelsExpanded) "Collapse models" else "Expand models",
+                        tint = AmoledTextSecondary
+                    )
+                }
+
+                AnimatedVisibility(visible = modelsExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(VetoShapes.Input)
+                            .background(AmoledSurface)
+                            .border(0.75.dp, GlassBorderSubtle, VetoShapes.Input),
+                        verticalArrangement = Arrangement.Top
+                    ) {
+                        availableGeminiModels.forEachIndexed { index, model ->
+                            val isSelected = model.id == selectedGeminiModel
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelectGeminiModel(model.id)
+                                        modelsExpanded = false
+                                    }
+                                    .background(if (isSelected) TintPurple.copy(alpha = 0.55f) else Color.Transparent)
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = model.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = AmoledTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (model.isRecommended) {
+                                            Text(
+                                                text = "Recommended",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AppleOrange
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (model.description.isNotBlank()) {
+                                            "${model.id} • ${model.description}"
+                                        } else {
+                                            model.id
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AmoledTextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = ApplePurple,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (index < availableGeminiModels.lastIndex) {
+                                HorizontalDivider(thickness = 0.5.dp, color = GlassBorderSubtle)
+                            }
+                        }
+                    }
+                }
+
                 if (geminiApiKeySaved) {
                     TextButton(
                         onClick = {

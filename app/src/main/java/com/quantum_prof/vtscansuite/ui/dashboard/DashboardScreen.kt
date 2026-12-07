@@ -85,6 +85,8 @@ import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.data.model.AppScanRecord
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.SavedScan
+import com.quantum_prof.vtscansuite.data.remote.GeminiModelInfo
+import com.quantum_prof.vtscansuite.data.remote.GeminiReportAnalyzer
 import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.usecase.InstalledApp
@@ -170,6 +172,13 @@ fun DashboardScreen(
     onResetAiPrompt: () -> Unit = {},
     geminiApiKeySaved: Boolean = false,
     onSaveGeminiApiKey: (String) -> Unit = {},
+    selectedGeminiModel: String = GeminiReportAnalyzer.DEFAULT_MODEL,
+    availableGeminiModels: List<GeminiModelInfo> = GeminiReportAnalyzer.DEFAULT_MODELS,
+    geminiModelsLoading: Boolean = false,
+    geminiTestState: GeminiTestState = GeminiTestState.Idle,
+    onSelectGeminiModel: (String) -> Unit = {},
+    onRefreshGeminiModels: (String?) -> Unit = {},
+    onTestGeminiApi: (String?) -> Unit = {},
     onOpenCachedMatch: () -> Unit = {},
     onRescanCachedMatch: () -> Unit = {},
     onCancelCachedMatch: () -> Unit = {},
@@ -373,7 +382,14 @@ fun DashboardScreen(
                         onSetAiPrompt = onSetAiPrompt,
                         onResetAiPrompt = onResetAiPrompt,
                         geminiApiKeySaved = geminiApiKeySaved,
-                        onSaveGeminiApiKey = onSaveGeminiApiKey
+                        onSaveGeminiApiKey = onSaveGeminiApiKey,
+                        selectedGeminiModel = selectedGeminiModel,
+                        availableGeminiModels = availableGeminiModels,
+                        geminiModelsLoading = geminiModelsLoading,
+                        geminiTestState = geminiTestState,
+                        onSelectGeminiModel = onSelectGeminiModel,
+                        onRefreshGeminiModels = onRefreshGeminiModels,
+                        onTestGeminiApi = onTestGeminiApi
                     )
                 }
             }

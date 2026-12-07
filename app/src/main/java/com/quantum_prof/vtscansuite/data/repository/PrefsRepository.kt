@@ -40,6 +40,8 @@ class PrefsRepository @Inject constructor(
 
     private val aiPrompt = stringPreferencesKey("ai_report_prompt")
 
+    private val geminiModel = stringPreferencesKey("gemini_model")
+
     /**
      * Liefert den API-Key im Klartext (nur im Speicher). Solange [migrateLegacyKey] noch
      * nicht gelaufen ist, wird ersatzweise der alte Klartext-Wert gelesen, damit ein
@@ -51,6 +53,10 @@ class PrefsRepository @Inject constructor(
 
     val geminiApiKeyFlow: Flow<String?> = context.dataStore.data.map { preferences ->
         preferences[encryptedGeminiApiKey]?.let { cipher.decrypt(it) }
+    }
+
+    val geminiModelFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[geminiModel]?.takeIf { it.isNotBlank() } ?: DEFAULT_GEMINI_MODEL
     }
 
     /** Ob auf der Ergebnisseite die Hilfe-Icons angezeigt werden (Default: an). */
@@ -146,6 +152,17 @@ class PrefsRepository @Inject constructor(
         }
     }
 
+    suspend fun setGeminiModel(modelId: String) {
+        val normalized = modelId.trim().removePrefix("models/")
+        context.dataStore.edit { preferences ->
+            if (normalized.isEmpty()) {
+                preferences.remove(geminiModel)
+            } else {
+                preferences[geminiModel] = normalized
+            }
+        }
+    }
+
     suspend fun setShowHelp(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[showHelp] = enabled
@@ -193,6 +210,7 @@ class PrefsRepository @Inject constructor(
     }
 
     companion object {
+        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
         const val DEFAULT_AI_REPORT_PROMPT =
             "You are a senior cybersecurity and malware analyst. Carefully review the structured VirusTotal scan report below, explain the findings in clear, simple terms, evaluate whether any detections look like real threats or potential false positives, highlight notable file/URL/Android permission indicators, and give your overall security verdict and practical recommendation. Please write your entire response in Arabic."
     }
