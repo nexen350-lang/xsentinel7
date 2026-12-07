@@ -148,6 +148,79 @@ class ScanManager @Inject constructor(
         }
     }
 
+    fun scanTarget(raw: String) {
+        val classified = ScanTargetClassifier.classify(raw) ?: return
+        when (classified.type) {
+            ScanTargetType.HASH -> scanHash(classified.normalized)
+            ScanTargetType.IP -> scanIp(classified.normalized)
+            ScanTargetType.DOMAIN -> scanDomain(classified.normalized)
+            ScanTargetType.URL -> scanUrl(classified.normalized)
+        }
+    }
+
+    fun scanHash(hash: String) = start(hash.trim()) { onProgress, requireKey ->
+        val normalized = hash.trim().lowercase()
+        val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
+        if (cached != null && !cached.isUrl && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+            when (awaitCachedChoice(cached, normalized)) {
+                CachedScanChoice.OPEN_SAVED ->
+                    Result.success(ScanOutcome(cached.report, fromCache = true))
+                CachedScanChoice.RESCAN_LIVE -> {
+                    onProgress(ScanPhase.CHECKING, null)
+                    val key = requireKey()
+                    repository.getFileReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+                }
+                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
+            }
+        } else {
+            onProgress(ScanPhase.CHECKING, null)
+            val key = requireKey()
+            repository.getFileReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+        }
+    }
+
+    fun scanIp(ip: String) = start(ip.trim()) { onProgress, requireKey ->
+        val normalized = ip.trim()
+        val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
+        if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+            when (awaitCachedChoice(cached, normalized)) {
+                CachedScanChoice.OPEN_SAVED ->
+                    Result.success(ScanOutcome(cached.report, fromCache = true))
+                CachedScanChoice.RESCAN_LIVE -> {
+                    onProgress(ScanPhase.CHECKING, null)
+                    val key = requireKey()
+                    repository.getIpReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+                }
+                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
+            }
+        } else {
+            onProgress(ScanPhase.CHECKING, null)
+            val key = requireKey()
+            repository.getIpReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+        }
+    }
+
+    fun scanDomain(domain: String) = start(domain.trim()) { onProgress, requireKey ->
+        val normalized = domain.trim().lowercase()
+        val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
+        if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+            when (awaitCachedChoice(cached, normalized)) {
+                CachedScanChoice.OPEN_SAVED ->
+                    Result.success(ScanOutcome(cached.report, fromCache = true))
+                CachedScanChoice.RESCAN_LIVE -> {
+                    onProgress(ScanPhase.CHECKING, null)
+                    val key = requireKey()
+                    repository.getDomainReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+                }
+                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
+            }
+        } else {
+            onProgress(ScanPhase.CHECKING, null)
+            val key = requireKey()
+            repository.getDomainReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+        }
+    }
+
     fun scanUrl(url: String) = start(url.trim()) { onProgress, requireKey ->
         val normalized = normalizeUrl(url)
         val urlId = vtUrlId(normalized)
@@ -218,7 +291,9 @@ class ScanManager @Inject constructor(
      * when the user manually requests a fresh lookup.
      */
     fun refreshReport(report: FileReportResponse, label: String) {
-        val isUrl = report.data.type == "url" || report.data.attributes.url != null
+        val type = report.data.type.ifBlank {
+            if (report.data.attributes.url != null) "url" else "file"
+        }
         val display = label.ifBlank {
             report.data.attributes.meaningfulName
                 ?: report.data.attributes.url
@@ -227,7 +302,7 @@ class ScanManager @Inject constructor(
         start(display) { onProgress, requireKey ->
             val key = requireKey()
             onProgress(ScanPhase.FETCHING, null)
-            repository.getReport(key, report.data.id, isUrl)
+            repository.getReportByType(key, report.data.id, type)
                 .map { ScanOutcome(it, fromCache = false) }
         }
     }

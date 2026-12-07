@@ -19,8 +19,22 @@ typealias ProgressCallback = (phase: ScanPhase, progress: Float?) -> Unit
 interface VirusTotalRepository {
     suspend fun getFileReport(apiKey: String, hash: String): Result<FileReportResponse>
 
+    suspend fun getIpReport(apiKey: String, ip: String): Result<FileReportResponse> =
+        Result.failure(UnsupportedOperationException("IP lookup not implemented"))
+
+    suspend fun getDomainReport(apiKey: String, domain: String): Result<FileReportResponse> =
+        Result.failure(UnsupportedOperationException("Domain lookup not implemented"))
+
     /** Lädt einen vorhandenen Bericht (Datei oder URL) anhand seiner ID neu. */
     suspend fun getReport(apiKey: String, id: String, isUrl: Boolean): Result<FileReportResponse>
+
+    suspend fun getReportByType(apiKey: String, id: String, type: String): Result<FileReportResponse> =
+        when (type.lowercase()) {
+            "ip_address" -> getIpReport(apiKey, id)
+            "domain" -> getDomainReport(apiKey, id)
+            "url" -> getReport(apiKey, id, isUrl = true)
+            else -> getReport(apiKey, id, isUrl = false)
+        }
 
     /**
      * [knownHash] spart das zweite vollständige Lesen der Datei: der Aufrufer hat den

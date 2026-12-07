@@ -27,6 +27,9 @@ class PrefsRepository @Inject constructor(
     /** Keystore-verschlüsselter API-Key (Base64). */
     private val encryptedApiKey = stringPreferencesKey("api_key_enc")
 
+    /** Keystore-verschlüsselter Gemini API-Key (Base64, optional). */
+    private val encryptedGeminiApiKey = stringPreferencesKey("gemini_api_key_enc")
+
     private val showHelp = booleanPreferencesKey("show_help_icons")
 
     private val askBeforeUpload = booleanPreferencesKey("ask_before_upload")
@@ -44,6 +47,10 @@ class PrefsRepository @Inject constructor(
      */
     val apiKeyFlow: Flow<String?> = context.dataStore.data.map { preferences ->
         preferences[encryptedApiKey]?.let { cipher.decrypt(it) } ?: preferences[legacyApiKey]
+    }
+
+    val geminiApiKeyFlow: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[encryptedGeminiApiKey]?.let { cipher.decrypt(it) }
     }
 
     /** Ob auf der Ergebnisseite die Hilfe-Icons angezeigt werden (Default: an). */
@@ -114,6 +121,28 @@ class PrefsRepository @Inject constructor(
         context.dataStore.edit { preferences ->
             preferences.remove(legacyApiKey)
             preferences.remove(encryptedApiKey)
+        }
+    }
+
+    suspend fun saveGeminiApiKey(key: String) {
+        val trimmed = key.trim()
+        if (trimmed.isEmpty()) {
+            clearGeminiApiKey()
+            return
+        }
+        val encrypted = cipher.encrypt(trimmed)
+        context.dataStore.edit { preferences ->
+            if (encrypted != null) {
+                preferences[encryptedGeminiApiKey] = encrypted
+            } else {
+                preferences.remove(encryptedGeminiApiKey)
+            }
+        }
+    }
+
+    suspend fun clearGeminiApiKey() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(encryptedGeminiApiKey)
         }
     }
 

@@ -2,6 +2,7 @@
 package com.quantum_prof.vtscansuite
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -38,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
+import com.quantum_prof.vtscansuite.ui.components.AiAnalysisDialog
 import com.quantum_prof.vtscansuite.ui.components.DraggableAiFloatingButton
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardScreen
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardState
@@ -106,6 +108,8 @@ class MainActivity : ComponentActivity() {
                     val hideWebApks by viewModel.hideWebApks.collectAsState()
                     val webApkCount by viewModel.webApkCount.collectAsState()
                     val aiPrompt by viewModel.aiPrompt.collectAsState()
+                    val geminiApiKey by viewModel.geminiApiKey.collectAsState()
+                    val aiAnalysisState by viewModel.aiAnalysisState.collectAsState()
                     val context = LocalContext.current
 
                     // Deutliches Abschluss-Feedback, sobald ein Scan fertig ist (einmalig pro Wechsel)
@@ -213,6 +217,8 @@ class MainActivity : ComponentActivity() {
                                 aiPrompt = aiPrompt,
                                 onSetAiPrompt = { viewModel.setAiPrompt(it) },
                                 onResetAiPrompt = { viewModel.resetAiPrompt() },
+                                geminiApiKeySaved = geminiApiKey.isNotEmpty(),
+                                onSaveGeminiApiKey = { viewModel.saveGeminiApiKey(it) },
                                 onOpenCachedMatch = { viewModel.chooseCachedOpen() },
                                 onRescanCachedMatch = { viewModel.chooseCachedRescan() },
                                 onCancelCachedMatch = { viewModel.cancelCachedChoice() },
@@ -227,6 +233,46 @@ class MainActivity : ComponentActivity() {
                     DraggableAiFloatingButton(
                         hasReport = exportTarget != null,
                         reportLabel = exportLabel,
+                        onAnalyzeWithAi = {
+                            if (exportTarget == null) {
+                                Toast.makeText(
+                                    context,
+                                    "Open or run a scan first to analyze a report.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                viewModel.analyzeReportWithAi(exportTarget, exportLabel)
+                            }
+                        },
+                        onCopyReport = {
+                            if (exportTarget == null) {
+                                Toast.makeText(
+                                    context,
+                                    "Open or run a scan first to copy a report.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                val target = exportTarget
+                                val labelSnapshot = exportLabel
+                                val promptSnapshot = aiPrompt
+                                lifecycleScope.launch {
+                                    val md = withContext(Dispatchers.Default) {
+                                        ReportMarkdownExporter.buildMarkdown(
+                                            report = target,
+                                            label = labelSnapshot,
+                                            aiPrompt = promptSnapshot
+                                        )
+                                    }
+                                    val cm = context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Sentinel Report", md))
+                                    Toast.makeText(
+                                        context,
+                                        "Report & AI prompt copied to clipboard",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
                         onExportReport = {
                             if (exportTarget == null) {
                                 Toast.makeText(
@@ -288,6 +334,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    )
+
+                    AiAnalysisDialog(
+                        state = aiAnalysisState,
+                        onCopyAnalysis = { text ->
+                            val cm = context.getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Gemini Security Analysis", text))
+                            Toast.makeText(context, "Analysis copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        onDismiss = { viewModel.clearAiAnalysis() }
                     )
                     }
                 }

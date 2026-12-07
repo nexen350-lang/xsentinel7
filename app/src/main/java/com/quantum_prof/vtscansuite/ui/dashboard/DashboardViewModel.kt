@@ -8,10 +8,13 @@ import com.quantum_prof.vtscansuite.data.model.AppScanRecord
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.SavedScan
 import com.quantum_prof.vtscansuite.data.model.savedScanFrom
+import com.quantum_prof.vtscansuite.data.remote.GeminiReportAnalyzer
 import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
 import com.quantum_prof.vtscansuite.data.repository.AppScanCacheRepository
 import com.quantum_prof.vtscansuite.data.repository.PrefsRepository
 import com.quantum_prof.vtscansuite.data.repository.SavedScansRepository
+import com.quantum_prof.vtscansuite.ui.components.AiAnalysisState
+import com.quantum_prof.vtscansuite.ui.util.ReportMarkdownExporter
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import androidx.compose.ui.graphics.ImageBitmap
 import com.quantum_prof.vtscansuite.domain.usecase.AppIconLoader
@@ -48,7 +51,8 @@ class DashboardViewModel @Inject constructor(
     private val extractApkUseCase: ExtractApkUseCase,
     private val appIconLoader: AppIconLoader,
     private val prefsRepository: PrefsRepository,
-    private val savedScansRepository: SavedScansRepository
+    private val savedScansRepository: SavedScansRepository,
+    private val geminiAnalyzer: GeminiReportAnalyzer
 ) : ViewModel() {
 
     // UI-Status leitet sich vom app-weiten ScanManager ab (überlebt die Activity)
@@ -119,6 +123,17 @@ class DashboardViewModel @Inject constructor(
             initialValue = ""
         )
 
+    val geminiApiKey: StateFlow<String> = prefsRepository.geminiApiKeyFlow
+        .map { it ?: "" }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ""
+        )
+
+    private val _aiAnalysisState = MutableStateFlow<AiAnalysisState>(AiAnalysisState.Idle)
+    val aiAnalysisState: StateFlow<AiAnalysisState> = _aiAnalysisState.asStateFlow()
+
     val savedScans: StateFlow<List<SavedScan>> = savedScansRepository.savedScans
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -181,6 +196,52 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    fun saveGeminiApiKey(key: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.saveGeminiApiKey(key)
+        }
+    }
+
+    fun analyzeReportWithAi(report: FileReportResponse, label: String) {
+        val display = label.ifBlank {
+            report.data.attributes.meaningfulName
+                ?: report.data.attributes.url
+                ?: report.data.id
+        }
+        val key = geminiApiKey.value
+        if (key.isBlank()) {
+            _aiAnalysisState.value = AiAnalysisState.Error(
+                label = display,
+                message = "No Gemini API key configured. Add your free Gemini API key in Settings -> Gemini AI Key."
+            )
+            return
+        }
+        _aiAnalysisState.value = AiAnalysisState.Loading(display)
+        viewModelScope.launch {
+            val markdown = withContext(Dispatchers.Default) {
+                ReportMarkdownExporter.buildMarkdown(
+                    report = report,
+                    label = display,
+                    aiPrompt = aiPrompt.value
+                )
+            }
+            geminiAnalyzer.analyze(key, markdown)
+                .onSuccess { text ->
+                    _aiAnalysisState.value = AiAnalysisState.Success(display, text)
+                }
+                .onFailure { err ->
+                    _aiAnalysisState.value = AiAnalysisState.Error(
+                        label = display,
+                        message = err.message ?: "Failed to analyze report with Gemini."
+                    )
+                }
+        }
+    }
+
+    fun clearAiAnalysis() {
+        _aiAnalysisState.value = AiAnalysisState.Idle
+    }
+
     fun setShowHelp(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             prefsRepository.setShowHelp(enabled)
@@ -226,7 +287,12 @@ class DashboardViewModel @Inject constructor(
 
     fun scanUrl(url: String) {
         if (url.isBlank()) return
-        scanManager.scanUrl(url)
+        scanManager.scanTarget(url)
+    }
+
+    fun scanTarget(target: String) {
+        if (target.isBlank()) return
+        scanManager.scanTarget(target)
     }
 
     fun scanApp(app: InstalledApp) {

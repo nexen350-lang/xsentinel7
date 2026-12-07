@@ -1,5 +1,0 @@
-{
-  "name": "Veto",
-  "description": "Open source VirusTotal client to scan files, links, and app hashes against 70+ engines.",
-  "requestFramePermissions": []
-}

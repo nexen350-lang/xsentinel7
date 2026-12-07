@@ -51,6 +51,32 @@ class VirusTotalRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getIpReport(apiKey: String, ip: String): Result<FileReportResponse> {
+        return try {
+            val response = api.getIpReport(apiKey, ip)
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(httpError(response.code(), "API error"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getDomainReport(apiKey: String, domain: String): Result<FileReportResponse> {
+        return try {
+            val response = api.getDomainReport(apiKey, domain)
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(httpError(response.code(), "API error"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun getReport(apiKey: String, id: String, isUrl: Boolean): Result<FileReportResponse> {
         return try {
             val response = if (isUrl) api.getUrlReport(apiKey, id) else api.getFileReport(apiKey, id)
@@ -66,7 +92,11 @@ class VirusTotalRepositoryImpl @Inject constructor(
 
     override suspend fun enrichReport(apiKey: String, report: FileReportResponse): FileReportResponse {
         val data = report.data
-        val isUrl = data.type == "url" || data.attributes.url != null
+        val type = data.type.lowercase()
+        if (type == "ip_address" || type == "domain") {
+            return report
+        }
+        val isUrl = type == "url" || data.attributes.url != null
         val id = data.id
         if (id.isBlank()) return report
 

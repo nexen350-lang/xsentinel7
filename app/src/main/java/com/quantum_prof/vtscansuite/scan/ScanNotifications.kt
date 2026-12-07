@@ -1,14 +1,18 @@
 // scan/ScanNotifications.kt
 package com.quantum_prof.vtscansuite.scan
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.quantum_prof.vtscansuite.MainActivity
 import com.quantum_prof.vtscansuite.R
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
@@ -92,7 +96,15 @@ object ScanNotifications {
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .build()
 
+    fun canPostNotifications(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+
     fun showResult(context: Context, title: String, text: String) {
+        if (!canPostNotifications(context)) return
         val notif = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_scan_notification)
             .setContentTitle(title)
@@ -102,7 +114,11 @@ object ScanNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openAppIntent(context, requestCode = 1))
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(RESULT_ID, notif) }
+        try {
+            NotificationManagerCompat.from(context).notify(RESULT_ID, notif)
+        } catch (_: SecurityException) {
+            // Permission was revoked between check and notify.
+        }
     }
 
     fun cancelResult(context: Context) {

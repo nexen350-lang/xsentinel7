@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
@@ -78,6 +80,8 @@ import kotlin.math.roundToInt
 fun DraggableAiFloatingButton(
     hasReport: Boolean,
     reportLabel: String,
+    onAnalyzeWithAi: () -> Unit,
+    onCopyReport: () -> Unit,
     onExportReport: () -> Unit,
     onShareReport: () -> Unit,
     modifier: Modifier = Modifier
@@ -405,6 +409,46 @@ fun DraggableAiFloatingButton(
                         modifier = Modifier.padding(vertical = 4.dp),
                         thickness = 0.5.dp,
                         color = AmoledDivider
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Analyze with Gemini AI",
+                                fontWeight = FontWeight.Medium,
+                                color = AmoledTextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = ApplePurple
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onAnalyzeWithAi()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Copy report & prompt",
+                                fontWeight = FontWeight.Medium,
+                                color = AmoledTextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                                tint = AppleBlue
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onCopyReport()
+                        }
                     )
                     DropdownMenuItem(
                         text = {

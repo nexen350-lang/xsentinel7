@@ -54,25 +54,51 @@ jobs:
             echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
             keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | grep -E "Alias|SHA256" || true
           else
-            echo "No custom signing secret configured; using committed backup keystore (app/sentinel-backup-release.p12)."
-            keytool -list -v -keystore app/sentinel-backup-release.p12 -storetype PKCS12 -storepass "SentinelRelease2026" -alias sentinel | grep -E "Alias|SHA256"
+            echo "No signing secret configured; release APK will be built unsigned."
+            echo "HAS_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Lint, unit tests and release build
-        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleRelease
+      - name: Lint, unit tests and build APKs
+        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug assembleRelease
+
+      - name: Stage debug APK
+        run: |
+          DEBUG_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$DEBUG_SRC" ]; then
+            echo "Error: Debug APK not found at $DEBUG_SRC"
+            exit 1
+          fi
+          DEBUG_APK="app/build/outputs/apk/debug/Sentinel-v3.1.${GITHUB_RUN_NUMBER}-debug.apk"
+          cp "$DEBUG_SRC" "$DEBUG_APK"
+          ls -lh "$DEBUG_APK"
+
+      - name: Upload Debug APK (Installable)
+        uses: actions/upload-artifact@v7
+        with:
+          name: sentinel-debug-apk
+          path: app/build/outputs/apk/debug/Sentinel-*-debug.apk
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Verify release APK signature and stage artifact
         run: |
-          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          else
+            APK_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
           if [ ! -f "$APK_SRC" ]; then
-            echo "Error: Signed release APK not found at $APK_SRC"
+            echo "Error: Release APK not found at $APK_SRC"
             exit 1
           fi
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs "$APK_SRC"
+          if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+            if [ -n "$APKSIGNER" ]; then
+              "$APKSIGNER" verify --print-certs "$APK_SRC"
+            fi
           fi
           RELEASE_APK="app/build/outputs/apk/release/Sentinel-v3.1.${GITHUB_RUN_NUMBER}-release.apk"
           cp "$APK_SRC" "$RELEASE_APK"
@@ -87,7 +113,7 @@ jobs:
           retention-days: 90
 
       - name: Publish GitHub Release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.HAS_RELEASE_SIGNING == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}

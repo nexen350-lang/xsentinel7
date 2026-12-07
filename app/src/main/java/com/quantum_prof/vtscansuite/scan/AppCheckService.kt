@@ -71,6 +71,7 @@ class AppCheckService : Service() {
     }
 
     private fun update(state: BulkCheckState.Running) {
+        if (!ScanNotifications.canPostNotifications(this)) return
         try {
             NotificationManagerCompat.from(this).notify(
                 ScanNotifications.APP_CHECK_ID,

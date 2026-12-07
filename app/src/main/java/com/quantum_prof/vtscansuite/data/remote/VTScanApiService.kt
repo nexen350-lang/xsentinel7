@@ -26,6 +26,20 @@ interface VTScanApiService {
         @Path("id") fileHash: String
     ): Response<BehaviourSummaryResponse>
 
+    @GET("ip_addresses/{ip}")
+    suspend fun getIpReport(
+        @Header("x-apikey") apiKey: String,
+        @Path("ip") ip: String,
+        @Query("relationships") relationships: String? = null
+    ): Response<FileReportResponse>
+
+    @GET("domains/{domain}")
+    suspend fun getDomainReport(
+        @Header("x-apikey") apiKey: String,
+        @Path("domain") domain: String,
+        @Query("relationships") relationships: String? = null
+    ): Response<FileReportResponse>
+
     // ---- URL-Analyse ----
     @FormUrlEncoded
     @POST("urls")

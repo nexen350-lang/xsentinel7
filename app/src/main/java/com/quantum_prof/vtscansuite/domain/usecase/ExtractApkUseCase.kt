@@ -3,6 +3,7 @@ package com.quantum_prof.vtscansuite.domain.usecase
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -25,7 +26,8 @@ data class InstalledApp(
     val versionName: String? = null,
     /** Zusammen mit [apkSize] die Grundlage dafür, ob ein gespeicherter Hash noch gilt. */
     val versionCode: Long = 0L,
-    val apkSize: Long = 0L
+    val apkSize: Long = 0L,
+    val dangerousPermissions: List<String> = emptyList()
 )
 
 class ExtractApkUseCase @Inject constructor(
@@ -44,7 +46,8 @@ class ExtractApkUseCase @Inject constructor(
         hideWebApks: Boolean = true
     ): List<InstalledApp> {
         val pm = context.packageManager
-        val packages = pm.getInstalledPackages(0)
+        val packages = runCatching { pm.getInstalledPackages(PackageManager.GET_PERMISSIONS) }
+            .getOrElse { pm.getInstalledPackages(0) }
         val result = ArrayList<InstalledApp>(packages.size)
 
         for (packageInfo in packages) {
@@ -70,7 +73,8 @@ class ExtractApkUseCase @Inject constructor(
                     isWebApk = isWebApk,
                     versionName = packageInfo.versionName,
                     versionCode = packageInfo.longVersionCode,
-                    apkSize = apkFile.length()
+                    apkSize = apkFile.length(),
+                    dangerousPermissions = extractDangerousPermissions(packageInfo.requestedPermissions)
                 )
             )
         }
@@ -101,6 +105,46 @@ class ExtractApkUseCase @Inject constructor(
 
         /** Verzeichnisse, aus denen nur das System selbst Apps mitbringt. */
         private val SYSTEM_DIRS = listOf("/system/", "/system_ext/", "/product/", "/vendor/", "/apex/")
+
+        private val HIGH_RISK_PERMISSION_PRIORITY = listOf(
+            "SYSTEM_ALERT_WINDOW",
+            "BIND_ACCESSIBILITY_SERVICE",
+            "REQUEST_INSTALL_PACKAGES",
+            "PACKAGE_USAGE_STATS",
+            "QUERY_ALL_PACKAGES",
+            "MANAGE_EXTERNAL_STORAGE",
+            "READ_SMS",
+            "SEND_SMS",
+            "RECEIVE_SMS",
+            "READ_CALL_LOG",
+            "CALL_PHONE",
+            "READ_CONTACTS",
+            "WRITE_CONTACTS",
+            "CAMERA",
+            "RECORD_AUDIO",
+            "ACCESS_BACKGROUND_LOCATION",
+            "ACCESS_FINE_LOCATION",
+            "READ_PHONE_STATE",
+            "READ_PHONE_NUMBERS"
+        )
+
+        fun extractDangerousPermissions(requested: Array<String>?): List<String> {
+            if (requested.isNullOrEmpty()) return emptyList()
+            val matched = requested.mapNotNull { fullPerm ->
+                val shortName = fullPerm.substringAfterLast('.')
+                if (HIGH_RISK_PERMISSION_PRIORITY.any { shortName == it || fullPerm.contains(it, ignoreCase = true) }) {
+                    shortName
+                } else {
+                    null
+                }
+            }.distinct()
+            return matched.sortedWith(
+                compareBy<String> { name ->
+                    val idx = HIGH_RISK_PERMISSION_PRIORITY.indexOfFirst { name.contains(it, ignoreCase = true) }
+                    if (idx >= 0) idx else HIGH_RISK_PERMISSION_PRIORITY.size
+                }.thenBy { it }
+            )
+        }
 
         /** Chrome-Verknüpfung statt echter App. */
         fun isWebApk(packageName: String): Boolean = packageName.startsWith(WEBAPK_PREFIX)

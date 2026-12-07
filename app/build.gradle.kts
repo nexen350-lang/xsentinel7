@@ -28,7 +28,6 @@ android {
         create("release") {
             val envStorePath = System.getenv("SIGNING_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
             val envStoreFile = envStorePath?.let { file(it) }?.takeIf { it.exists() }
-            val backupStoreFile = file("sentinel-backup-release.p12")
 
             if (envStoreFile != null) {
                 storeFile = envStoreFile
@@ -36,19 +35,16 @@ android {
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS")
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-            } else if (backupStoreFile.exists()) {
-                storeFile = backupStoreFile
-                storeType = "PKCS12"
-                storePassword = System.getenv("BACKUP_KEYSTORE_PASSWORD") ?: "SentinelRelease2026"
-                keyAlias = System.getenv("BACKUP_KEY_ALIAS") ?: "sentinel"
-                keyPassword = System.getenv("BACKUP_KEY_PASSWORD") ?: "SentinelRelease2026"
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

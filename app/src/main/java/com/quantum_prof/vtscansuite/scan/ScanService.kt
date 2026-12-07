@@ -88,11 +88,14 @@ class ScanService : Service() {
      * darf den laufenden Scan nicht abbrechen, deshalb runCatching.
      */
     private fun postOngoing(notification: Notification) {
-        runCatching {
+        if (!ScanNotifications.canPostNotifications(this)) return
+        try {
             NotificationManagerCompat.from(this).notify(
                 ScanNotifications.ONGOING_ID,
                 notification
             )
+        } catch (_: SecurityException) {
+            // Permission was revoked; keep scan running without updating notification.
         }
     }
 

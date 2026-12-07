@@ -33,8 +33,8 @@ output.json
 # Geheimnisse und Signaturen (Exrem wichtig!)
 *.jks
 *.keystore
+*.p12
 *.signing/
-!app/sentinel-backup-release.p12
 
 # F-Droid & Gradle-Wrapper (Wichtig: JAR im Wrapper erlauben!)
 *.jar
@@ -45,8 +45,4 @@ output.json
 *.swp
 
 *.claude
-
-# Web preview build artifacts (local only)
-node_modules/
-dist/
 
