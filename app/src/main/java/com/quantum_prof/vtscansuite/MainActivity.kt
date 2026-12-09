@@ -261,8 +261,9 @@ class MainActivity : ComponentActivity() {
                     val targetSelection = activeSelection ?: lastSelection
                     val exportTarget = targetSelection?.report
                     val exportLabel = targetSelection?.label.orEmpty()
-                    val showAiFloatingButton = topScreen == TopScreen.Dashboard &&
-                        currentDashboardTab == DashboardSubScreen.Home &&
+                    val showAiFloatingButton = (topScreen is TopScreen.Results ||
+                        (topScreen == TopScreen.Dashboard &&
+                            currentDashboardTab == DashboardSubScreen.Home)) &&
                         uiState !is DashboardState.Loading
 
                     if (showAiFloatingButton) {
