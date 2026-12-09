@@ -197,7 +197,44 @@ data class ReportAttributes(
     @SerialName("outgoing_links")
     val outgoingLinks: List<String> = emptyList(),
     @SerialName("threat_names")
-    val threatNames: List<String> = emptyList()
+    val threatNames: List<String> = emptyList(),
+
+    // ---- IP- und Domain-spezifisch (/ip_addresses, /domains Endpunkte) ----
+    val asn: Int? = null,
+    @SerialName("as_owner")
+    val asOwner: String? = null,
+    val country: String? = null,
+    val continent: String? = null,
+    val network: String? = null,
+    @SerialName("regional_internet_registry")
+    val regionalInternetRegistry: String? = null,
+    val registrar: String? = null,
+    @SerialName("last_update_date")
+    val lastUpdateDate: Long? = null,
+    @SerialName("expiration_date")
+    val expirationDate: Long? = null,
+    val whois: String? = null,
+    @SerialName("whois_date")
+    val whoisDate: Long? = null,
+    val jarm: String? = null,
+    @SerialName("last_dns_records")
+    val lastDnsRecords: List<DnsRecord> = emptyList(),
+    @SerialName("last_dns_records_date")
+    val lastDnsRecordsDate: Long? = null,
+    @SerialName("last_https_certificate")
+    val lastHttpsCertificate: JsonObject? = null,
+    @SerialName("last_https_certificate_date")
+    val lastHttpsCertificateDate: Long? = null,
+    @SerialName("popularity_ranks")
+    val popularityRanks: JsonObject? = null
+)
+
+@Serializable
+data class DnsRecord(
+    val type: String = "",
+    val value: String = "",
+    val ttl: Int? = null,
+    val priority: Int? = null
 )
 
 @Serializable

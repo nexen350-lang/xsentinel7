@@ -1,7 +1,6 @@
 // app/src/main/java/com/quantum_prof/vtscansuite/data/repository/VirusTotalRepositoryImpl.kt
 package com.quantum_prof.vtscansuite.data.repository
 
-import android.util.Base64
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.remote.PollSchedule
 import com.quantum_prof.vtscansuite.data.remote.ProgressRequestBody
@@ -12,6 +11,7 @@ import com.quantum_prof.vtscansuite.data.remote.VtHttpException
 import com.quantum_prof.vtscansuite.domain.repository.ProgressCallback
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.repository.VirusTotalRepository
+import com.quantum_prof.vtscansuite.scan.ScanTargetClassifier
 import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -93,17 +93,16 @@ class VirusTotalRepositoryImpl @Inject constructor(
     override suspend fun enrichReport(apiKey: String, report: FileReportResponse): FileReportResponse {
         val data = report.data
         val type = data.type.lowercase()
-        if (type == "ip_address" || type == "domain") {
-            return report
-        }
         val isUrl = type == "url" || data.attributes.url != null
+        val isIp = type == "ip_address"
+        val isDomain = type == "domain"
         val id = data.id
         if (id.isBlank()) return report
 
         var merged = data
 
         if (merged.relationships.isNullOrEmpty()) {
-            val relResponse = fetchWithRelationships(apiKey, id, isUrl)
+            val relResponse = fetchWithRelationships(apiKey, id, type)
             val relData = relResponse?.data
             if (relData != null) {
                 merged = merged.copy(
@@ -114,7 +113,7 @@ class VirusTotalRepositoryImpl @Inject constructor(
             }
         }
 
-        if (!isUrl && merged.behaviourSummary.isNullOrEmpty()) {
+        if (!isUrl && !isIp && !isDomain && merged.behaviourSummary.isNullOrEmpty()) {
             val behaviour = runCatching { api.getFileBehaviourSummary(apiKey, id) }.getOrNull()
             val summaryObj = if (behaviour?.isSuccessful == true) behaviour.body()?.data else null
             if (summaryObj != null && summaryObj.isNotEmpty()) {
@@ -128,19 +127,39 @@ class VirusTotalRepositoryImpl @Inject constructor(
     private suspend fun fetchWithRelationships(
         apiKey: String,
         id: String,
-        isUrl: Boolean
+        type: String
     ): FileReportResponse? {
-        val fullList = if (isUrl) URL_REL_FULL else FILE_REL_FULL
+        val fullList = when (type) {
+            "url" -> URL_REL_FULL
+            "ip_address" -> IP_REL_FULL
+            "domain" -> DOMAIN_REL_FULL
+            else -> FILE_REL_FULL
+        }
         val first = runCatching {
-            if (isUrl) api.getUrlReport(apiKey, id, fullList) else api.getFileReport(apiKey, id, fullList)
+            when (type) {
+                "url" -> api.getUrlReport(apiKey, id, fullList)
+                "ip_address" -> api.getIpReport(apiKey, id, fullList)
+                "domain" -> api.getDomainReport(apiKey, id, fullList)
+                else -> api.getFileReport(apiKey, id, fullList)
+            }
         }.getOrNull()
         if (first?.isSuccessful == true && first.body() != null) {
             return first.body()
         }
         if (first != null && (first.code() == 400 || first.code() == 403)) {
-            val basicList = if (isUrl) URL_REL_BASIC else FILE_REL_BASIC
+            val basicList = when (type) {
+                "url" -> URL_REL_BASIC
+                "ip_address" -> IP_REL_BASIC
+                "domain" -> DOMAIN_REL_BASIC
+                else -> FILE_REL_BASIC
+            }
             val fallback = runCatching {
-                if (isUrl) api.getUrlReport(apiKey, id, basicList) else api.getFileReport(apiKey, id, basicList)
+                when (type) {
+                    "url" -> api.getUrlReport(apiKey, id, basicList)
+                    "ip_address" -> api.getIpReport(apiKey, id, basicList)
+                    "domain" -> api.getDomainReport(apiKey, id, basicList)
+                    else -> api.getFileReport(apiKey, id, basicList)
+                }
             }.getOrNull()
             if (fallback?.isSuccessful == true) {
                 return fallback.body()
@@ -158,6 +177,14 @@ class VirusTotalRepositoryImpl @Inject constructor(
             "contacted_domains,contacted_ips,downloaded_files,communicating_files,redirecting_urls,last_serving_ip_address"
         const val URL_REL_BASIC =
             "contacted_domains,contacted_ips,last_serving_ip_address"
+        const val IP_REL_FULL =
+            "resolutions,communicating_files,downloaded_files,referrer_files"
+        const val IP_REL_BASIC =
+            "resolutions,communicating_files"
+        const val DOMAIN_REL_FULL =
+            "resolutions,subdomains,communicating_files,downloaded_files,referrer_files"
+        const val DOMAIN_REL_BASIC =
+            "resolutions,subdomains"
     }
 
     override suspend fun uploadFile(
@@ -349,17 +376,9 @@ class VirusTotalRepositoryImpl @Inject constructor(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Ergänzt ein Schema, falls keines vorhanden ist (VirusTotal erwartet eine vollständige URL). */
-    private fun normalizeUrl(url: String): String {
-        val trimmed = url.trim()
-        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed
-        else "http://$trimmed"
-    }
+    /** Normalizes URLs with ScanTargetClassifier (case-insensitive scheme, defaults to https://). */
+    private fun normalizeUrl(url: String): String = ScanTargetClassifier.normalizeUrl(url)
 
-    /** VirusTotal URL-Identifier: base64(url) url-safe, ohne Padding. */
-    private fun vtUrlId(url: String): String =
-        Base64.encodeToString(
-            url.toByteArray(Charsets.UTF_8),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
+    /** VirusTotal URL identifier: unpadded URL-safe Base64(url). */
+    private fun vtUrlId(url: String): String = ScanTargetClassifier.vtUrlId(url)
 }

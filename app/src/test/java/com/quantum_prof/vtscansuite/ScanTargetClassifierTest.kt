@@ -45,4 +45,35 @@ class ScanTargetClassifierTest {
         )
         assertNull(ScanTargetClassifier.classify("   "))
     }
+
+    @Test
+    fun detectsExternalTargetsSafely() {
+        assertEquals(
+            ClassifiedTarget(ScanTargetType.URL, "https://example.org/login?a=1"),
+            ScanTargetClassifier.detectExternalTarget("Check this link: https://example.org/login?a=1).")
+        )
+        assertEquals(
+            ClassifiedTarget(ScanTargetType.IP, "1.1.1.1"),
+            ScanTargetClassifier.detectExternalTarget(" 1.1.1.1 ")
+        )
+        assertEquals(
+            ClassifiedTarget(ScanTargetType.DOMAIN, "sub.example.net"),
+            ScanTargetClassifier.detectExternalTarget("sub.example.net")
+        )
+        assertNull(ScanTargetClassifier.detectExternalTarget("Just a normal clipboard note"))
+    }
+
+    @Test
+    fun buildsVtGuiUrlAndNormalizesUrls() {
+        assertEquals(
+            "https://www.virustotal.com/gui/ip-address/8.8.8.8",
+            ScanTargetClassifier.vtGuiUrl("ip_address", "8.8.8.8")
+        )
+        assertEquals(
+            "https://www.virustotal.com/gui/domain/example.com",
+            ScanTargetClassifier.vtGuiUrl("domain", "example.com")
+        )
+        assertEquals("https://example.com/Path", ScanTargetClassifier.normalizeUrl("HTTPS://example.com/Path"))
+        assertEquals(listOf("https://example.com", "http://example.com"), ScanTargetClassifier.urlVariants("example.com"))
+    }
 }

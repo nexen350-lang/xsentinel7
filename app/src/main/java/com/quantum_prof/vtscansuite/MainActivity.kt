@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.quantum_prof.vtscansuite.scan.ScanNotifications
+import com.quantum_prof.vtscansuite.scan.ScanTargetClassifier
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,6 +116,9 @@ class MainActivity : ComponentActivity() {
                     val aiAnalysisState by viewModel.aiAnalysisState.collectAsState()
                     val context = LocalContext.current
 
+                    val activeSelection by viewModel.activeReport.collectAsState()
+                    val lastSelection by viewModel.lastReport.collectAsState()
+
                     // Deutliches Abschluss-Feedback, sobald ein Scan fertig ist (einmalig pro Wechsel)
                     LaunchedEffect(uiState) {
                         when (uiState) {
@@ -125,24 +128,28 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Lokaler State zur Steuerung der Bildschirmnavigation
+                    LaunchedEffect(Unit) {
+                        viewModel.toastEvents.collect { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+
+                    // Intro only shown until continued or bypassed by a share intent
                     var showIntro by rememberSaveable { mutableStateOf(shareNonce == 0) }
-                    var activeReport by remember { mutableStateOf<FileReportResponse?>(null) }
-                    var activeLabel by remember { mutableStateOf("") }
-                    var lastReport by remember { mutableStateOf<FileReportResponse?>(null) }
-                    var lastReportLabel by remember { mutableStateOf("") }
 
                     LaunchedEffect(shareNonce) {
                         if (shareNonce > 0) {
                             showIntro = false
-                            activeReport = null
+                            viewModel.closeReport()
                         }
                     }
 
-                    val report = activeReport
                     val topScreen: TopScreen = when {
                         showIntro -> TopScreen.Intro
-                        report != null -> TopScreen.Results(report, activeLabel)
+                        activeSelection != null -> TopScreen.Results(
+                            report = activeSelection!!.report,
+                            label = activeSelection!!.label
+                        )
                         else -> TopScreen.Dashboard
                     }
 
@@ -167,14 +174,17 @@ class MainActivity : ComponentActivity() {
                                 report = screen.report,
                                 isSaved = screen.report.data.id in savedScanIds,
                                 onToggleSave = { viewModel.toggleSave(screen.report, screen.label) },
-                                onBackClick = {
-                                    activeReport = null
-                                    viewModel.resetState() // Setzt Dashboard zurück auf Idle
-                                },
+                                onBackClick = { viewModel.closeReport() },
                                 showHelp = showHelp,
                                 onRefreshClick = {
-                                    activeReport = null
-                                    viewModel.refreshReport(screen.report, screen.label)
+                                    if (viewModel.refreshReport(screen.report, screen.label)) {
+                                        viewModel.closeReport()
+                                    }
+                                },
+                                onScanIoc = { target ->
+                                    if (viewModel.scanTarget(target)) {
+                                        viewModel.closeReport()
+                                    }
                                 }
                             )
                             TopScreen.Dashboard -> DashboardScreen(
@@ -196,12 +206,7 @@ class MainActivity : ComponentActivity() {
                                 onDeleteSavedScan = { saved -> viewModel.deleteSavedScan(saved) },
                                 onClearSavedScans = { viewModel.clearSavedScans() },
                                 onRescanSavedScan = { saved -> viewModel.refreshReport(saved.report, saved.label) },
-                                onNavigateToResults = { r, label ->
-                                    activeReport = r
-                                    activeLabel = label
-                                    lastReport = r
-                                    lastReportLabel = label
-                                },
+                                onNavigateToResults = { r, label -> viewModel.openReport(r, label) },
                                 onDismissError = { viewModel.resetState() },
                                 showHelp = showHelp,
                                 onSetShowHelp = { viewModel.setShowHelp(it) },
@@ -234,13 +239,15 @@ class MainActivity : ComponentActivity() {
                                 onRescanCachedMatch = { viewModel.chooseCachedRescan() },
                                 onCancelCachedMatch = { viewModel.cancelCachedChoice() },
                                 onFindSavedForUri = { uri -> viewModel.findSavedForUri(uri) },
-                                onFindSavedForUrl = { url, scans -> viewModel.findSavedForUrl(url, scans) }
+                                onFindSavedForUrl = { url, scans -> viewModel.findSavedForUrl(url, scans) },
+                                onDismissClipboard = { viewModel.dismissClipboardBanner() }
                             )
                         }
                     }
 
-                    val exportTarget = activeReport ?: lastReport
-                    val exportLabel = if (activeReport != null) activeLabel else lastReportLabel
+                    val targetSelection = activeSelection ?: lastSelection
+                    val exportTarget = targetSelection?.report
+                    val exportLabel = targetSelection?.label.orEmpty()
                     DraggableAiFloatingButton(
                         hasReport = exportTarget != null,
                         reportLabel = exportLabel,
@@ -354,6 +361,11 @@ class MainActivity : ComponentActivity() {
                             cm.setPrimaryClip(ClipData.newPlainText("Gemini Security Analysis", text))
                             Toast.makeText(context, "Analysis copied to clipboard", Toast.LENGTH_SHORT).show()
                         },
+                        onReanalyze = {
+                            if (exportTarget != null) {
+                                viewModel.reanalyzeReportWithAi(exportTarget, exportLabel)
+                            }
+                        },
                         onDismiss = { viewModel.clearAiAnalysis() }
                     )
                     }
@@ -406,18 +418,10 @@ class MainActivity : ComponentActivity() {
 
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-        if (!sharedText.isNullOrBlank()) {
-            val trimmed = sharedText.trim()
-            val matcher = Patterns.WEB_URL.matcher(trimmed)
-            val url = when {
-                matcher.matches() -> trimmed
-                matcher.find() -> matcher.group()
-                else -> null
-            }
-            if (!url.isNullOrBlank()) {
-                viewModel.scanUrl(url)
-                shareNonce++
-            }
+        val detected = ScanTargetClassifier.detectExternalTarget(sharedText)
+        if (detected != null) {
+            viewModel.scanTarget(detected.normalized)
+            shareNonce++
         }
     }
 
@@ -426,9 +430,10 @@ class MainActivity : ComponentActivity() {
         if (clipboard.hasPrimaryClip()) {
             val clipData = clipboard.primaryClip
             if (clipData != null && clipData.itemCount > 0) {
-                val text = clipData.getItemAt(0).text?.toString() ?: ""
-                if (Patterns.WEB_URL.matcher(text).matches()) {
-                    viewModel.updateClipboardUrl(text)
+                val text = clipData.getItemAt(0).text?.toString()
+                val detected = ScanTargetClassifier.detectExternalTarget(text)
+                if (detected != null) {
+                    viewModel.updateClipboardUrl(detected.normalized)
                     return
                 }
             }

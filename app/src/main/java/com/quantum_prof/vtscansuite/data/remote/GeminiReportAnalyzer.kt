@@ -150,11 +150,7 @@ class GeminiReportAnalyzer @Inject constructor(
                 "Add your Gemini API key in Settings to run in-app AI analysis."
             }
 
-            val boundedReport = if (markdownReport.length > MAX_REPORT_CHARS) {
-                markdownReport.take(MAX_REPORT_CHARS) + "\n\n[Report truncated for length]"
-            } else {
-                markdownReport
-            }
+            val boundedReport = boundMarkdownForGemini(markdownReport)
 
             generateWithRetryAndFallback(
                 apiKey = trimmedKey,
@@ -164,6 +160,47 @@ class GeminiReportAnalyzer @Inject constructor(
                 onStatusUpdate = onStatusUpdate
             )
         }
+    }
+
+    private fun boundMarkdownForGemini(markdownReport: String): String {
+        if (markdownReport.length <= MAX_REPORT_CHARS) return markdownReport
+
+        val enginesMarker = "\n## Security Engine Results"
+        val enginesIdx = markdownReport.indexOf(enginesMarker)
+        val additionalMarker = "\n## Additional API Data"
+        val additionalIdx = markdownReport.indexOf(additionalMarker)
+
+        // If Security Engine Results exists, preserve it alongside the top report sections
+        // by trimming verbose Additional API Data / middle sections first.
+        if (enginesIdx > 0) {
+            val engineSection = markdownReport.substring(enginesIdx)
+            val trimmedEngines = if (engineSection.length > MAX_REPORT_CHARS / 2) {
+                val undetectedMarker = "- **Undetected Engines:**"
+                val uIdx = engineSection.indexOf(undetectedMarker)
+                if (uIdx > 0 && uIdx < MAX_REPORT_CHARS / 2) {
+                    engineSection.substring(0, uIdx) + "\n- *(Undetected engines list omitted for length)*\n"
+                } else {
+                    engineSection.take(MAX_REPORT_CHARS / 2) + "\n*(Engine tail truncated)*\n"
+                }
+            } else {
+                engineSection
+            }
+
+            val headLimit = (MAX_REPORT_CHARS - trimmedEngines.length - 120).coerceAtLeast(10_000)
+            val headSource = if (additionalIdx in 1 until enginesIdx) {
+                markdownReport.substring(0, additionalIdx)
+            } else {
+                markdownReport.substring(0, enginesIdx)
+            }
+            val boundedHead = if (headSource.length > headLimit) {
+                headSource.take(headLimit) + "\n\n[Middle sections truncated for length]"
+            } else {
+                headSource
+            }
+            return boundedHead + "\n" + trimmedEngines
+        }
+
+        return markdownReport.take(MAX_REPORT_CHARS) + "\n\n[Report truncated for length]"
     }
 
     private suspend fun generateWithRetryAndFallback(

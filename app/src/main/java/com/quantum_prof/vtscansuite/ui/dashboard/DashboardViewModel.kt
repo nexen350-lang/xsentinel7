@@ -2,6 +2,7 @@
 package com.quantum_prof.vtscansuite.ui.dashboard
 
 import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantum_prof.vtscansuite.data.model.AppScanRecord
@@ -14,10 +15,7 @@ import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
 import com.quantum_prof.vtscansuite.data.repository.AppScanCacheRepository
 import com.quantum_prof.vtscansuite.data.repository.PrefsRepository
 import com.quantum_prof.vtscansuite.data.repository.SavedScansRepository
-import com.quantum_prof.vtscansuite.ui.components.AiAnalysisState
-import com.quantum_prof.vtscansuite.ui.util.ReportMarkdownExporter
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
-import androidx.compose.ui.graphics.ImageBitmap
 import com.quantum_prof.vtscansuite.domain.usecase.AppIconLoader
 import com.quantum_prof.vtscansuite.domain.usecase.ExtractApkUseCase
 import com.quantum_prof.vtscansuite.domain.usecase.InstalledApp
@@ -26,12 +24,18 @@ import com.quantum_prof.vtscansuite.scan.BulkCheckState
 import com.quantum_prof.vtscansuite.scan.ScanManager
 import com.quantum_prof.vtscansuite.scan.ScanState
 import com.quantum_prof.vtscansuite.scan.UploadSubject
+import com.quantum_prof.vtscansuite.ui.components.AiAnalysisState
+import com.quantum_prof.vtscansuite.ui.util.ReportMarkdownExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -55,6 +59,11 @@ sealed interface GeminiTestState {
     data class Error(val message: String) : GeminiTestState
 }
 
+data class ReportSelection(
+    val report: FileReportResponse,
+    val label: String
+)
+
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val scanManager: ScanManager,
@@ -73,10 +82,16 @@ class DashboardViewModel @Inject constructor(
         .map { it.toDashboardState() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardState.Idle)
 
-    /**
-     * Die Liste folgt den Einstellungen (System-Apps, WebAPKs) und meldet dabei einen
-     * eigenen Ladezustand – sonst stünde beim Umschalten sekundenlang die alte Liste da.
-     */
+    /** Active & last report live in ViewModel so configuration changes (rotation) preserve ResultsScreen. */
+    private val _activeReport = MutableStateFlow<ReportSelection?>(null)
+    val activeReport: StateFlow<ReportSelection?> = _activeReport.asStateFlow()
+
+    private val _lastReport = MutableStateFlow<ReportSelection?>(null)
+    val lastReport: StateFlow<ReportSelection?> = _lastReport.asStateFlow()
+
+    private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
+
     /** Hochzählen lädt die Liste neu (Ziehen zum Aktualisieren). */
     private val refreshTrigger = MutableStateFlow(0)
 
@@ -125,8 +140,14 @@ class DashboardViewModel @Inject constructor(
     val showSystemApps: StateFlow<Boolean> = prefsRepository.showSystemAppsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    private val _clipboardUrl = MutableStateFlow<String?>(null)
-    val clipboardUrl: StateFlow<String?> = _clipboardUrl.asStateFlow()
+    private val _rawClipboardTarget = MutableStateFlow<String?>(null)
+    private val _dismissedClipboardTarget = MutableStateFlow<String?>(null)
+    val clipboardUrl: StateFlow<String?> = combine(
+        _rawClipboardTarget,
+        _dismissedClipboardTarget
+    ) { raw, dismissed ->
+        if (raw.isNullOrBlank() || raw == dismissed) null else raw
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val apiKey: StateFlow<String> = prefsRepository.apiKeyFlow
         .map { it ?: "" }
@@ -181,16 +202,16 @@ class DashboardViewModel @Inject constructor(
             initialValue = PrefsRepository.DEFAULT_AI_REPORT_PROMPT
         )
 
+    private var aiAnalysisJob: Job? = null
+    private var geminiTestJob: Job? = null
+    private var geminiModelsJob: Job? = null
+
     init {
-        // Ergebnisse zu deinstallierten Apps verwerfen. Bewusst über *alle* Pakete, nicht
-        // über die gefilterte Liste: sonst flöge beim Ausblenden von System-Apps deren
-        // Ergebnis gleich mit.
         viewModelScope.launch(Dispatchers.IO) {
             appCheckManager.forgetUninstalled(extractApkUseCase.installedPackageNames())
         }
 
-        // Das Ergebnis einer einzeln gestarteten App-Prüfung landet im selben Cache wie
-        // der Sammellauf – sonst stünde in der Liste weiter "unbekannt".
+        // Track single-app scan outcome and always clear pendingSingleCheck on Idle/Success/Error
         viewModelScope.launch {
             scanManager.state.collect { state ->
                 val app = pendingSingleCheck ?: return@collect
@@ -199,14 +220,9 @@ class DashboardViewModel @Inject constructor(
                         appCheckManager.recordSingleResult(app, state.report)
                         pendingSingleCheck = null
                     }
-
-                    // Dieser Zustand wird nur nach einer bestätigten 404 erreicht: die App
-                    // ist VirusTotal unbekannt. Das gehört in die Liste, egal wie der
-                    // Nutzer die Upload-Frage beantwortet.
                     is ScanState.UploadConsent -> appCheckManager.recordUnknown(app)
-
-                    is ScanState.Error -> pendingSingleCheck = null
-                    else -> Unit
+                    is ScanState.Error, ScanState.Idle -> pendingSingleCheck = null
+                    is ScanState.Running, is ScanState.CachedMatch -> Unit
                 }
             }
         }
@@ -216,7 +232,26 @@ class DashboardViewModel @Inject constructor(
     private var pendingSingleCheck: InstalledApp? = null
 
     fun updateClipboardUrl(url: String?) {
-        _clipboardUrl.value = url
+        val cleaned = url?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleaned != null && cleaned != _dismissedClipboardTarget.value) {
+            _dismissedClipboardTarget.value = null
+        }
+        _rawClipboardTarget.value = cleaned
+    }
+
+    fun dismissClipboardBanner() {
+        _dismissedClipboardTarget.value = _rawClipboardTarget.value
+    }
+
+    fun openReport(report: FileReportResponse, label: String) {
+        val selection = ReportSelection(report, label)
+        _activeReport.value = selection
+        _lastReport.value = selection
+    }
+
+    fun closeReport() {
+        _activeReport.value = null
+        scanManager.acknowledge()
     }
 
     fun saveApiKey(key: String) {
@@ -248,18 +283,22 @@ class DashboardViewModel @Inject constructor(
             _geminiTestState.value = GeminiTestState.Error("Enter or save a Gemini API key to load available models.")
             return
         }
-        viewModelScope.launch {
+        geminiModelsJob?.cancel()
+        geminiModelsJob = viewModelScope.launch {
             _geminiModelsLoading.value = true
-            geminiAnalyzer.fetchAvailableModels(key)
-                .onSuccess { models ->
-                    _availableGeminiModels.value = models
-                }
-                .onFailure { err ->
-                    _geminiTestState.value = GeminiTestState.Error(
-                        err.message ?: "Failed to fetch available Gemini models."
-                    )
-                }
-            _geminiModelsLoading.value = false
+            try {
+                geminiAnalyzer.fetchAvailableModels(key)
+                    .onSuccess { models ->
+                        _availableGeminiModels.value = models
+                    }
+                    .onFailure { err ->
+                        _geminiTestState.value = GeminiTestState.Error(
+                            err.message ?: "Failed to fetch available Gemini models."
+                        )
+                    }
+            } finally {
+                _geminiModelsLoading.value = false
+            }
         }
     }
 
@@ -269,62 +308,90 @@ class DashboardViewModel @Inject constructor(
             _geminiTestState.value = GeminiTestState.Error("Enter or save a Gemini API key first.")
             return
         }
-        viewModelScope.launch {
+        geminiTestJob?.cancel()
+        geminiTestJob = viewModelScope.launch {
             _geminiTestState.value = GeminiTestState.Testing("Testing $modelId…")
             _geminiModelsLoading.value = true
-            val result = geminiAnalyzer.testConnection(
-                apiKey = key,
-                preferredModel = modelId,
-                onStatusUpdate = { status ->
-                    _geminiTestState.value = GeminiTestState.Testing(status)
-                }
-            )
-            _geminiModelsLoading.value = false
-            if (result.availableModels.isNotEmpty()) {
-                _availableGeminiModels.value = result.availableModels
-            }
-            if (result.success) {
-                if (result.fallbackFrom != null && result.modelUsed.isNotBlank()) {
-                    withContext(Dispatchers.IO) {
-                        prefsRepository.setGeminiModel(result.modelUsed)
+            try {
+                val result = geminiAnalyzer.testConnection(
+                    apiKey = key,
+                    preferredModel = modelId,
+                    onStatusUpdate = { status ->
+                        _geminiTestState.value = GeminiTestState.Testing(status)
                     }
-                }
-                _geminiTestState.value = GeminiTestState.Success(
-                    message = result.message,
-                    modelUsed = result.modelUsed,
-                    fallbackFrom = result.fallbackFrom,
-                    modelCount = result.availableModels.size
                 )
-            } else {
-                _geminiTestState.value = GeminiTestState.Error(result.message)
+                if (result.availableModels.isNotEmpty()) {
+                    _availableGeminiModels.value = result.availableModels
+                }
+                if (result.success) {
+                    if (result.fallbackFrom != null && result.modelUsed.isNotBlank()) {
+                        withContext(Dispatchers.IO) {
+                            prefsRepository.setGeminiModel(result.modelUsed)
+                        }
+                    }
+                    _geminiTestState.value = GeminiTestState.Success(
+                        message = result.message,
+                        modelUsed = result.modelUsed,
+                        fallbackFrom = result.fallbackFrom,
+                        modelCount = result.availableModels.size
+                    )
+                } else {
+                    _geminiTestState.value = GeminiTestState.Error(result.message)
+                }
+            } finally {
+                _geminiModelsLoading.value = false
             }
         }
     }
 
     fun clearGeminiTestState() {
+        geminiTestJob?.cancel()
+        geminiTestJob = null
         _geminiTestState.value = GeminiTestState.Idle
     }
 
-    fun analyzeReportWithAi(report: FileReportResponse, label: String) {
+    fun analyzeReportWithAi(
+        report: FileReportResponse,
+        label: String,
+        forceRefresh: Boolean = false
+    ) {
         val display = label.ifBlank {
             report.data.attributes.meaningfulName
                 ?: report.data.attributes.url
                 ?: report.data.id
         }
-        val key = geminiApiKey.value
-        if (key.isBlank()) {
-            _aiAnalysisState.value = AiAnalysisState.Error(
+
+        aiAnalysisJob?.cancel()
+        aiAnalysisJob = viewModelScope.launch {
+            if (!forceRefresh) {
+                val cached = savedScansRepository.getCachedAiAnalysis(report.data.id)
+                if (cached != null) {
+                    _aiAnalysisState.value = AiAnalysisState.Success(
+                        label = display,
+                        analysis = cached.analysis,
+                        modelUsed = cached.modelUsed,
+                        isCached = true,
+                        analyzedAt = cached.analyzedAt
+                    )
+                    return@launch
+                }
+            }
+
+            val key = geminiApiKey.value
+            if (key.isBlank()) {
+                _aiAnalysisState.value = AiAnalysisState.Error(
+                    label = display,
+                    message = "No Gemini API key configured. Add your free Gemini API key in Settings -> Gemini AI Key."
+                )
+                return@launch
+            }
+
+            val preferred = geminiModel.value
+            _aiAnalysisState.value = AiAnalysisState.Loading(
                 label = display,
-                message = "No Gemini API key configured. Add your free Gemini API key in Settings -> Gemini AI Key."
+                statusMessage = "Analyzing VirusTotal report with $preferred…"
             )
-            return
-        }
-        val preferred = geminiModel.value
-        _aiAnalysisState.value = AiAnalysisState.Loading(
-            label = display,
-            statusMessage = "Analyzing VirusTotal report with $preferred…"
-        )
-        viewModelScope.launch {
+
             val markdown = withContext(Dispatchers.Default) {
                 ReportMarkdownExporter.buildMarkdown(
                     report = report,
@@ -332,6 +399,7 @@ class DashboardViewModel @Inject constructor(
                     aiPrompt = aiPrompt.value
                 )
             }
+
             geminiAnalyzer.analyze(
                 apiKey = key,
                 markdownReport = markdown,
@@ -344,16 +412,25 @@ class DashboardViewModel @Inject constructor(
                 }
             )
                 .onSuccess { res ->
+                    val analyzedAt = System.currentTimeMillis()
                     if (res.fallbackFrom != null && res.modelUsed.isNotBlank()) {
                         withContext(Dispatchers.IO) {
                             prefsRepository.setGeminiModel(res.modelUsed)
                         }
                     }
+                    savedScansRepository.saveAiAnalysis(
+                        reportId = report.data.id,
+                        analysis = res.text,
+                        modelUsed = res.modelUsed,
+                        analyzedAt = analyzedAt
+                    )
                     _aiAnalysisState.value = AiAnalysisState.Success(
                         label = display,
                         analysis = res.text,
                         modelUsed = res.modelUsed,
-                        fallbackFrom = res.fallbackFrom
+                        fallbackFrom = res.fallbackFrom,
+                        isCached = false,
+                        analyzedAt = analyzedAt
                     )
                 }
                 .onFailure { err ->
@@ -365,7 +442,13 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    fun reanalyzeReportWithAi(report: FileReportResponse, label: String) {
+        analyzeReportWithAi(report, label, forceRefresh = true)
+    }
+
     fun clearAiAnalysis() {
+        aiAnalysisJob?.cancel()
+        aiAnalysisJob = null
         _aiAnalysisState.value = AiAnalysisState.Idle
     }
 
@@ -395,7 +478,6 @@ class DashboardViewModel @Inject constructor(
 
     fun resetState() = scanManager.acknowledge()
 
-    /** Upload dieser einen Datei freigeben bzw. ablehnen. */
     fun confirmUpload() = scanManager.confirmUpload()
 
     fun declineUpload() = scanManager.declineUpload()
@@ -412,19 +494,28 @@ class DashboardViewModel @Inject constructor(
     fun findSavedForUrl(url: String, scans: List<SavedScan> = savedScans.value): SavedScan? =
         scanManager.findSavedForUrl(scans, url)
 
-    fun scanUrl(url: String) {
-        if (url.isBlank()) return
-        scanManager.scanTarget(url)
+    fun scanUrl(url: String): Boolean = scanTarget(url)
+
+    fun scanTarget(target: String): Boolean {
+        if (target.isBlank()) return false
+        val started = scanManager.scanTarget(target)
+        if (!started && scanManager.isRunning) {
+            _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
+        }
+        return started
     }
 
-    fun scanTarget(target: String) {
-        if (target.isBlank()) return
-        scanManager.scanTarget(target)
-    }
-
-    fun scanApp(app: InstalledApp) {
+    fun scanApp(app: InstalledApp): Boolean {
+        if (scanManager.isRunning) {
+            _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
+            return false
+        }
         pendingSingleCheck = app
-        scanManager.scanApp(app.apkFile, app.name, isSystemApp = app.isSystem)
+        val started = scanManager.scanApp(app.apkFile, app.name, isSystemApp = app.isSystem)
+        if (!started) {
+            pendingSingleCheck = null
+        }
+        return started
     }
 
     /** Sammellauf über alle sichtbaren Nicht-System-Apps. */
@@ -451,7 +542,13 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    fun scanUri(uri: Uri) = scanManager.scanUri(uri)
+    fun scanUri(uri: Uri): Boolean {
+        val started = scanManager.scanUri(uri)
+        if (!started && scanManager.isRunning) {
+            _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
+        }
+        return started
+    }
 
     fun toggleSave(report: FileReportResponse, label: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
@@ -464,11 +561,18 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    /** Öffnet einen gespeicherten Scan erneut – die Daten werden dabei automatisch aktualisiert. */
-    fun openSavedScan(saved: SavedScan) = scanManager.openSaved(saved)
+    /** Opens a saved scan directly without colliding with any background scan. */
+    fun openSavedScan(saved: SavedScan) {
+        openReport(saved.report, saved.label)
+    }
 
-    fun refreshReport(report: FileReportResponse, label: String) =
-        scanManager.refreshReport(report, label)
+    fun refreshReport(report: FileReportResponse, label: String): Boolean {
+        val started = scanManager.refreshReport(report, label)
+        if (!started && scanManager.isRunning) {
+            _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
+        }
+        return started
+    }
 
     fun deleteSavedScan(saved: SavedScan) {
         viewModelScope.launch(Dispatchers.IO) {

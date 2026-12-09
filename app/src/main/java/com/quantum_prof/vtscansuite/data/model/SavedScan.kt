@@ -14,7 +14,20 @@ data class SavedScan(
     val isUrl: Boolean,
     val label: String,
     val savedAt: Long,
-    val report: FileReportResponse
+    val report: FileReportResponse,
+    val aiAnalysis: String? = null,
+    val aiModelUsed: String? = null,
+    val aiAnalyzedAt: Long? = null
+)
+
+fun SavedScan.withAiAnalysis(
+    analysis: String,
+    modelUsed: String,
+    analyzedAt: Long = System.currentTimeMillis()
+): SavedScan = copy(
+    aiAnalysis = analysis,
+    aiModelUsed = modelUsed,
+    aiAnalyzedAt = analyzedAt
 )
 
 /**

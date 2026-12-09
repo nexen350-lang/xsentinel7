@@ -28,6 +28,7 @@ class ScanService : Service() {
     lateinit var scanManager: ScanManager
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var collectorJob: kotlinx.coroutines.Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,7 +41,8 @@ class ScanService : Service() {
         val initial = scanManager.state.value as? ScanState.Running
         startInForeground(initial?.phase, initial?.progress, initial?.label ?: scanManager.currentLabel)
 
-        scope.launch {
+        collectorJob?.cancel()
+        collectorJob = scope.launch {
             scanManager.state.collect { state ->
                 when (state) {
                     is ScanState.Running -> updateOngoing(state)
@@ -121,7 +123,8 @@ class ScanService : Service() {
     }
 
     private fun finish() {
-        scope.cancel()
+        collectorJob?.cancel()
+        collectorJob = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

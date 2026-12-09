@@ -321,4 +321,59 @@ class ReportMarkdownExporterTest {
         assertTrue(cleanMd.contains("- **Verdict:** **CLEAN**"))
         assertFalse(cleanMd.contains("Not executed in sandbox"))
     }
+
+    @Test
+    fun ipAndDomainReportsExportDedicatedIntelligenceWithoutSandboxNoise() {
+        val rawIp = """
+            {
+              "data": {
+                "id": "8.8.8.8",
+                "type": "ip_address",
+                "attributes": {
+                  "asn": 15169,
+                  "as_owner": "GOOGLE",
+                  "country": "US",
+                  "continent": "NA",
+                  "network": "8.8.8.0/24",
+                  "regional_internet_registry": "ARIN",
+                  "last_analysis_stats": { "malicious": 0, "harmless": 70, "undetected": 15 }
+                }
+              }
+            }
+        """.trimIndent()
+        val ipReport = json.decodeFromString<FileReportResponse>(rawIp)
+        val ipMd = ReportMarkdownExporter.buildMarkdown(ipReport, "8.8.8.8", "")
+        assertTrue(ipMd.contains("- **Item Type:** IP Address"))
+        assertTrue(ipMd.contains("https://www.virustotal.com/gui/ip-address/8.8.8.8"))
+        assertTrue(ipMd.contains("## IP Intelligence"))
+        assertTrue(ipMd.contains("- **AS Owner:** GOOGLE"))
+        assertTrue(ipMd.contains("- **ASN:** AS15169"))
+        assertFalse(ipMd.contains("Not executed in sandbox"))
+        assertFalse(ipMd.contains("## Static Analysis & File Identity"))
+
+        val rawDomain = """
+            {
+              "data": {
+                "id": "example.com",
+                "type": "domain",
+                "attributes": {
+                  "registrar": "Example Registrar LLC",
+                  "jarm": "2ad2ad0002ad2ad22c42d42d000000",
+                  "last_dns_records": [
+                    { "type": "A", "value": "93.184.216.34", "ttl": 300 }
+                  ],
+                  "last_analysis_stats": { "malicious": 0, "harmless": 80, "undetected": 5 }
+                }
+              }
+            }
+        """.trimIndent()
+        val domainReport = json.decodeFromString<FileReportResponse>(rawDomain)
+        val domainMd = ReportMarkdownExporter.buildMarkdown(domainReport, "example.com", "")
+        assertTrue(domainMd.contains("- **Item Type:** Domain"))
+        assertTrue(domainMd.contains("https://www.virustotal.com/gui/domain/example.com"))
+        assertTrue(domainMd.contains("## Domain & DNS Intelligence"))
+        assertTrue(domainMd.contains("- **Registrar:** Example Registrar LLC"))
+        assertTrue(domainMd.contains("### DNS Records (1)"))
+        assertTrue(domainMd.contains("| A | `93.184.216.34` | 300s |"))
+    }
 }

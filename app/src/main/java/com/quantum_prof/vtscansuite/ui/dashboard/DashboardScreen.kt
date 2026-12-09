@@ -183,7 +183,8 @@ fun DashboardScreen(
     onRescanCachedMatch: () -> Unit = {},
     onCancelCachedMatch: () -> Unit = {},
     onFindSavedForUri: suspend (Uri) -> SavedScan? = { null },
-    onFindSavedForUrl: (String, List<SavedScan>) -> SavedScan? = { _, _ -> null }
+    onFindSavedForUrl: (String, List<SavedScan>) -> SavedScan? = { _, _ -> null },
+    onDismissClipboard: () -> Unit = {}
 ) {
     var currentScreen by remember { mutableStateOf(DashboardSubScreen.Home) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
@@ -329,6 +330,7 @@ fun DashboardScreen(
                         clipboardUrl = clipboardUrl,
                         requestsUsedToday = requestsUsedToday,
                         onScanClipboard = { url -> onManualScan(url) },
+                        onDismissClipboard = onDismissClipboard,
                         onNavigateTo = { target -> currentScreen = target }
                     )
                     DashboardSubScreen.UrlScan -> UrlScanScreen(
@@ -792,6 +794,7 @@ fun HomeScreen(
     clipboardUrl: String?,
     requestsUsedToday: Int = 0,
     onScanClipboard: (String) -> Unit,
+    onDismissClipboard: () -> Unit = {},
     onNavigateTo: (DashboardSubScreen) -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -869,7 +872,8 @@ fun HomeScreen(
         ClipboardBanner(
             visible = !clipboardUrl.isNullOrBlank() && apiKeySaved,
             url = clipboardUrl ?: "",
-            onScanClick = { onScanClipboard(clipboardUrl ?: "") }
+            onScanClick = { onScanClipboard(clipboardUrl ?: "") },
+            onDismiss = onDismissClipboard
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

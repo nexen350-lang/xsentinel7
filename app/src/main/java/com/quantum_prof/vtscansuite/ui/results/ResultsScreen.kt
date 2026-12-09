@@ -1,7 +1,11 @@
 // ui/results/ResultsScreen.kt
 package com.quantum_prof.vtscansuite.ui.results
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -27,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,8 +50,10 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GppBad
@@ -59,8 +66,11 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
@@ -68,7 +78,9 @@ import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -104,12 +116,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.quantum_prof.vtscansuite.data.model.AndroguardInfo
+import com.quantum_prof.vtscansuite.data.model.DnsRecord
 import com.quantum_prof.vtscansuite.data.model.EngineResult
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.ReportAttributes
+import com.quantum_prof.vtscansuite.scan.ScanTargetClassifier
+import com.quantum_prof.vtscansuite.scan.ScanTargetType
 import com.quantum_prof.vtscansuite.ui.components.AnimatedCounter
 import com.quantum_prof.vtscansuite.ui.components.CopyableField
 import com.quantum_prof.vtscansuite.ui.components.ExpandableCard
+import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
 import com.quantum_prof.vtscansuite.ui.components.GroupedListCard
@@ -161,6 +177,9 @@ private enum class Verdict { MALICIOUS, SUSPICIOUS, SAFE, UNKNOWN }
 
 private enum class DetailSubPage(val title: String) {
     HASHES("Hashes & signatures"),
+    DNS("DNS records"),
+    CERTIFICATE("HTTPS certificate"),
+    WHOIS("WHOIS record"),
     ANDROID("Android app analysis"),
     SANDBOX("Sandbox verdicts"),
     BEHAVIOR("Behavior analysis"),
@@ -225,7 +244,12 @@ private object Help {
     const val ADDITIONAL = "Every other field VirusTotal returned for this item that doesn't have a dedicated section above — shown exactly as the API delivered it, so nothing is hidden (e.g. packers, Sigma/IDS results, format-specific metadata, capabilities…)."
     const val BEHAVIOR = "Dynamic behavior observed when running the file inside VirusTotal sandboxes: spawned processes, file system changes, registry edits, mutexes, and MITRE ATT&CK techniques."
     const val NETWORK = "Network activity observed during sandbox execution or analysis: DNS lookups, HTTP requests, IP traffic, TLS/JA3 fingerprints, and contacted endpoints."
-    const val RELATIONS = "Related domains, IP addresses, URLs, parent/dropped/bundled files linked to this item in VirusTotal."
+    const val RELATIONS = "Related domains, IP addresses, URLs, and linked files in VirusTotal. Tap any indicator to scan it directly or open its report."
+    const val IP_INFO = "Network ownership and geolocation intelligence for this IP address, including ASN, CIDR range, registry, and TLS/JARM fingerprint."
+    const val DOMAIN_INFO = "Domain registration, registrar, lifecycle dates, categories, and traffic popularity rankings."
+    const val DNS = "Latest DNS resource records observed by VirusTotal (A, AAAA, MX, NS, TXT, CNAME). Tap IP or domain targets to scan them directly."
+    const val CERTIFICATE = "TLS/SSL certificate details last observed by VirusTotal for this domain or endpoint."
+    const val WHOIS = "Raw WHOIS registration record retrieved by VirusTotal."
 }
 
 private val HANDLED_ATTR_KEYS = setOf(
@@ -241,7 +265,11 @@ private val HANDLED_ATTR_KEYS = setOf(
     "androguard", "signature_info", "pe_info", "exiftool",
     "url", "final_url", "title", "categories",
     "last_http_response_code", "last_http_response_content_length",
-    "redirection_chain", "outgoing_links", "threat_names"
+    "redirection_chain", "outgoing_links", "threat_names",
+    "asn", "as_owner", "country", "continent", "network", "regional_internet_registry",
+    "registrar", "last_update_date", "expiration_date", "whois", "whois_date",
+    "jarm", "last_dns_records", "last_dns_records_date",
+    "last_https_certificate", "last_https_certificate_date", "popularity_ranks"
 )
 
 private data class VerdictStyle(
@@ -295,7 +323,8 @@ fun ResultsScreen(
     onToggleSave: () -> Unit,
     onBackClick: () -> Unit,
     showHelp: Boolean = true,
-    onRefreshClick: (() -> Unit)? = null
+    onRefreshClick: (() -> Unit)? = null,
+    onScanIoc: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val attr = report.data.attributes
@@ -303,6 +332,7 @@ fun ResultsScreen(
     val e = MaterialTheme.expressive
 
     var activeSubPage by rememberSaveable { mutableStateOf<DetailSubPage?>(null) }
+    var selectedPivotIoc by remember { mutableStateOf<PivotIoc?>(null) }
 
     BackHandler {
         if (activeSubPage != null) {
@@ -319,7 +349,10 @@ fun ResultsScreen(
         else -> Verdict.UNKNOWN
     }
     val style = verdictStyleFor(verdict, e)
-    val isUrl = attr.url != null
+    val vtTypeLower = report.data.type.lowercase(Locale.US)
+    val isUrl = vtTypeLower == "url" || attr.url != null
+    val isIp = vtTypeLower == "ip_address" || vtTypeLower == "ip-address"
+    val isDomain = vtTypeLower == "domain"
 
     val availableHashesCount = remember(attr) {
         listOfNotNull(
@@ -394,6 +427,39 @@ fun ResultsScreen(
             if (hasHashes) {
                 val count = availableHashesCount.coerceAtLeast(1)
                 add(DetailSectionEntry(DetailSubPage.HASHES, Icons.Default.Fingerprint, AppleBlue, TintBlue, "$count"))
+            }
+            if (attr.lastDnsRecords.isNotEmpty()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.DNS,
+                        Icons.Default.Dns,
+                        AppleBlue,
+                        TintBlue,
+                        "${attr.lastDnsRecords.size}"
+                    )
+                )
+            }
+            attr.lastHttpsCertificate?.takeIf { it.isNotEmpty() }?.let { cert ->
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.CERTIFICATE,
+                        Icons.Default.Lock,
+                        AppleGreen,
+                        TintGreen,
+                        "${cert.size}"
+                    )
+                )
+            }
+            if (!attr.whois.isNullOrBlank()) {
+                add(
+                    DetailSectionEntry(
+                        DetailSubPage.WHOIS,
+                        Icons.Default.Public,
+                        ApplePurple,
+                        TintPurple,
+                        "WHOIS"
+                    )
+                )
             }
             attr.androguard?.let { ag ->
                 add(
@@ -614,12 +680,26 @@ fun ResultsScreen(
                             }
                         }
 
-                        if (isUrl) {
-                            item(key = "url-info", contentType = "card") {
-                                UrlInfoCard(attr, detailed)
+                        when {
+                            isUrl -> item(key = "url-info", contentType = "card") {
+                                UrlInfoCard(
+                                    attr = attr,
+                                    detailed = detailed,
+                                    onIocClick = { selectedPivotIoc = it }
+                                )
                             }
-                        } else {
-                            item(key = "file-identity", contentType = "card") {
+                            isIp -> item(key = "ip-info", contentType = "card") {
+                                IpInfoCard(ip = report.data.id, attr = attr)
+                            }
+                            isDomain -> item(key = "domain-info", contentType = "card") {
+                                DomainInfoCard(
+                                    domain = report.data.id,
+                                    attr = attr,
+                                    detailed = detailed,
+                                    onIocClick = { selectedPivotIoc = it }
+                                )
+                            }
+                            else -> item(key = "file-identity", contentType = "card") {
                                 FileIdentityCard(attr)
                             }
                         }
@@ -699,9 +779,23 @@ fun ResultsScreen(
                     report = report,
                     extraAttributes = extraAttributes,
                     nonNetworkBehaviour = nonNetworkBehaviour,
+                    onIocClick = { selectedPivotIoc = it },
                     onBack = { activeSubPage = null }
                 )
             }
+        }
+
+        selectedPivotIoc?.let { ioc ->
+            IocPivotDialog(
+                ioc = ioc,
+                onDismiss = { selectedPivotIoc = null },
+                onScan = onScanIoc?.let { scanFn ->
+                    {
+                        selectedPivotIoc = null
+                        scanFn(ioc.target)
+                    }
+                }
+            )
         }
     }
 }
@@ -742,6 +836,7 @@ private fun DetailSectionSubPage(
     report: FileReportResponse,
     extraAttributes: JsonObject,
     nonNetworkBehaviour: JsonObject?,
+    onIocClick: (PivotIoc) -> Unit,
     onBack: () -> Unit
 ) {
     val attr = report.data.attributes
@@ -783,6 +878,32 @@ private fun DetailSectionSubPage(
         ) {
             when (subPage) {
                 DetailSubPage.HASHES -> item { HashesCard(attr, report.data.id) }
+                DetailSubPage.DNS -> item {
+                    DnsRecordsCard(
+                        records = attr.lastDnsRecords,
+                        recordedAt = attr.lastDnsRecordsDate,
+                        onIocClick = onIocClick
+                    )
+                }
+                DetailSubPage.CERTIFICATE -> attr.lastHttpsCertificate?.let { cert ->
+                    item {
+                        SectionCard(
+                            title = "HTTPS certificate",
+                            subtitle = attr.lastHttpsCertificateDate?.let { "Observed ${formatEpochSeconds(it)}" },
+                            icon = Icons.Default.Lock,
+                            accent = AppleGreen,
+                            iconContainerColor = TintGreen,
+                            help = Help.CERTIFICATE
+                        ) {
+                            JsonDetailList(cert)
+                        }
+                    }
+                }
+                DetailSubPage.WHOIS -> attr.whois?.takeIf { it.isNotBlank() }?.let { whois ->
+                    item {
+                        WhoisCard(whois = whois, whoisDate = attr.whoisDate)
+                    }
+                }
                 DetailSubPage.ANDROID -> attr.androguard?.let { ag ->
                     val rawAndroguard = report.data.attributesRaw["androguard"] as? JsonObject
                     item { AndroidCard(ag, rawAndroguard) }
@@ -798,10 +919,21 @@ private fun DetailSectionSubPage(
                     }
                 }
                 DetailSubPage.NETWORK -> item {
-                    NetworkAnalysisCard(report.data.behaviourSummary, report.data.relationships, initiallyExpanded = true)
+                    NetworkAnalysisCard(
+                        behaviourSummary = report.data.behaviourSummary,
+                        relationships = report.data.relationships,
+                        initiallyExpanded = true,
+                        onIocClick = onIocClick
+                    )
                 }
                 DetailSubPage.RELATIONS -> report.data.relationships?.let { rel ->
-                    item { RelationsCard(rel, initiallyExpanded = true) }
+                    item {
+                        RelationsCard(
+                            relationships = rel,
+                            initiallyExpanded = true,
+                            onIocClick = onIocClick
+                        )
+                    }
                 }
                 DetailSubPage.YARA -> item { YaraCard(attr) }
                 DetailSubPage.SIGNATURE -> attr.signatureInfo?.let { sig ->
@@ -1233,10 +1365,14 @@ private fun FileIdentityCard(attr: ReportAttributes) {
 }
 
 // ============================================================================
-//  URL DETAILS
+//  URL, IP & DOMAIN DETAILS
 // ============================================================================
 @Composable
-private fun UrlInfoCard(attr: ReportAttributes, detailed: Boolean) {
+private fun UrlInfoCard(
+    attr: ReportAttributes,
+    detailed: Boolean,
+    onIocClick: (PivotIoc) -> Unit = {}
+) {
     SectionCard(
         title = "URL details",
         icon = Icons.Default.Link,
@@ -1279,13 +1415,9 @@ private fun UrlInfoCard(attr: ReportAttributes, detailed: Boolean) {
             badge = "${attr.redirectionChain.size}"
         ) {
             attr.redirectionChain.forEach { link ->
-                Text(
-                    "• $link",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = AmoledTextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                PivotIocRow(
+                    ioc = pivotIocFromTarget(link, fallbackVtType = "url"),
+                    onClick = onIocClick
                 )
             }
         }
@@ -1300,15 +1432,195 @@ private fun UrlInfoCard(attr: ReportAttributes, detailed: Boolean) {
             badge = "${attr.outgoingLinks.size}"
         ) {
             attr.outgoingLinks.take(40).forEach { link ->
-                Text(
-                    "• $link",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = AmoledTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                PivotIocRow(
+                    ioc = pivotIocFromTarget(link, fallbackVtType = "url"),
+                    onClick = onIocClick
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun IpInfoCard(ip: String, attr: ReportAttributes) {
+    SectionCard(
+        title = "IP intelligence",
+        icon = Icons.Default.Router,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
+        help = Help.IP_INFO
+    ) {
+        CopyableField("IP address", ip)
+        attr.network?.takeIf { it.isNotBlank() }?.let { CopyableField("Network (CIDR)", it) }
+        val asnText = when {
+            attr.asn != null && !attr.asOwner.isNullOrBlank() -> "AS${attr.asn} · ${attr.asOwner}"
+            attr.asn != null -> "AS${attr.asn}"
+            !attr.asOwner.isNullOrBlank() -> attr.asOwner
+            else -> null
+        }
+        asnText?.let { KeyValueRow("ASN / Owner", it) }
+
+        val location = listOfNotNull(
+            attr.country?.takeIf { it.isNotBlank() },
+            attr.continent?.takeIf { it.isNotBlank() }
+        ).joinToString(" / ")
+        if (location.isNotBlank()) {
+            KeyValueRow("Location", location)
+        }
+        attr.regionalInternetRegistry?.takeIf { it.isNotBlank() }?.let {
+            KeyValueRow("Registry (RIR)", it)
+        }
+        attr.jarm?.takeIf { it.isNotBlank() }?.let { CopyableField("JARM fingerprint", it) }
+
+        val categories = remember(attr.categories) { attr.categories.values.distinct() }
+        if (categories.isNotEmpty()) {
+            Text("Categories", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
+            TagFlow(
+                tags = categories,
+                container = AmoledSurfaceHigh,
+                content = AmoledTextPrimary
+            )
+        }
+        if (attr.tags.isNotEmpty()) {
+            Text("Tags", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
+            TagFlow(
+                tags = attr.tags,
+                container = TintBlue,
+                content = AppleBlue
+            )
+        }
+    }
+}
+
+@Composable
+private fun DomainInfoCard(
+    domain: String,
+    attr: ReportAttributes,
+    detailed: Boolean,
+    onIocClick: (PivotIoc) -> Unit
+) {
+    SectionCard(
+        title = "Domain intelligence",
+        icon = Icons.Default.Public,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
+        help = Help.DOMAIN_INFO
+    ) {
+        CopyableField("Domain", domain)
+        attr.registrar?.takeIf { it.isNotBlank() }?.let { KeyValueRow("Registrar", it) }
+        attr.creationDate?.let { KeyValueRow("Created", formatEpochSeconds(it)) }
+        attr.lastUpdateDate?.let { KeyValueRow("Last updated", formatEpochSeconds(it)) }
+        attr.expirationDate?.let { KeyValueRow("Expires", formatEpochSeconds(it)) }
+        attr.jarm?.takeIf { it.isNotBlank() }?.let { CopyableField("JARM fingerprint", it) }
+
+        val popularityList = remember(attr.popularityRanks) {
+            attr.popularityRanks?.entries?.mapNotNull { (vendor, el) ->
+                val rank = (el as? JsonObject)?.get("rank")?.asDisplayString()
+                if (rank != null) "$vendor #$rank" else null
+            }.orEmpty()
+        }
+        if (popularityList.isNotEmpty()) {
+            KeyValueRow("Popularity", popularityList.joinToString(" · "))
+        }
+
+        val categories = remember(attr.categories) { attr.categories.values.distinct() }
+        if (categories.isNotEmpty()) {
+            Text("Categories", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
+            TagFlow(
+                tags = categories,
+                container = AmoledSurfaceHigh,
+                content = AmoledTextPrimary
+            )
+        }
+        if (attr.tags.isNotEmpty()) {
+            Text("Tags", style = MaterialTheme.typography.labelMedium, color = AmoledTextSecondary)
+            TagFlow(
+                tags = attr.tags,
+                container = TintBlue,
+                content = AppleBlue
+            )
+        }
+    }
+
+    if (detailed && attr.lastDnsRecords.isNotEmpty()) {
+        Spacer(Modifier.height(14.dp))
+        DnsRecordsCard(
+            records = attr.lastDnsRecords,
+            recordedAt = attr.lastDnsRecordsDate,
+            onIocClick = onIocClick
+        )
+    }
+}
+
+@Composable
+private fun DnsRecordsCard(
+    records: List<DnsRecord>,
+    recordedAt: Long?,
+    onIocClick: (PivotIoc) -> Unit
+) {
+    SectionCard(
+        title = "DNS records",
+        subtitle = recordedAt?.let { "${records.size} records · ${formatEpochSeconds(it)}" } ?: "${records.size} records",
+        icon = Icons.Default.Dns,
+        accent = AppleBlue,
+        iconContainerColor = TintBlue,
+        help = Help.DNS
+    ) {
+        records.take(40).forEach { rec ->
+            val targetValue = rec.value.trim().trimEnd('.')
+            val classified = ScanTargetClassifier.detectExternalTarget(targetValue)
+            val meta = buildString {
+                append(rec.type.ifBlank { "DNS" })
+                rec.priority?.let { append(" · prio $it") }
+                rec.ttl?.let { append(" · TTL ${it}s") }
+            }
+            if (classified != null && (classified.type == ScanTargetType.IP || classified.type == ScanTargetType.DOMAIN)) {
+                PivotIocRow(
+                    ioc = PivotIoc(
+                        target = classified.normalized,
+                        vtType = if (classified.type == ScanTargetType.IP) "ip_address" else "domain",
+                        displayType = meta
+                    ),
+                    onClick = onIocClick
+                )
+            } else {
+                KeyValueRow(rec.type.ifBlank { "Record" }, rec.value)
+            }
+        }
+        if (records.size > 40) {
+            KeyValueRow("", "+${records.size - 40} more records")
+        }
+    }
+}
+
+@Composable
+private fun WhoisCard(whois: String, whoisDate: Long?) {
+    SectionCard(
+        title = "WHOIS record",
+        subtitle = whoisDate?.let { "Retrieved ${formatEpochSeconds(it)}" },
+        icon = Icons.Default.Public,
+        accent = ApplePurple,
+        iconContainerColor = TintPurple,
+        help = Help.WHOIS
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(
+                    shape = VetoShapes.Input,
+                    fillBrush = FrostedGlassHighFillBrush,
+                    borderWidth = 0.65.dp
+                ),
+            shape = VetoShapes.Input,
+            color = Color.Transparent
+        ) {
+            Text(
+                text = whois.trim().take(4000),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = AmoledTextPrimary,
+                modifier = Modifier.padding(12.dp)
+            )
         }
     }
 }
@@ -1952,23 +2264,80 @@ private fun isJsonElementEmpty(el: JsonElement): Boolean = when (el) {
     is JsonPrimitive -> el.content.isBlank()
 }
 
-private fun relationItems(relElement: JsonElement): List<String> {
+private data class PivotIoc(
+    val target: String,
+    val vtType: String,
+    val displayType: String,
+    val maliciousCount: Int? = null,
+    val subtitle: String? = null
+)
+
+private fun pivotIocFromTarget(raw: String, fallbackVtType: String = "url"): PivotIoc {
+    val cleaned = raw.trim()
+    val classified = ScanTargetClassifier.classify(cleaned)
+    val vtType = when (classified?.type) {
+        ScanTargetType.HASH -> "file"
+        ScanTargetType.IP -> "ip_address"
+        ScanTargetType.DOMAIN -> "domain"
+        ScanTargetType.URL -> "url"
+        null -> fallbackVtType
+    }
+    val label = when (vtType) {
+        "ip_address" -> "IP Address"
+        "domain" -> "Domain"
+        "file" -> "File Hash"
+        else -> "URL"
+    }
+    return PivotIoc(
+        target = classified?.normalized ?: cleaned,
+        vtType = vtType,
+        displayType = label
+    )
+}
+
+private fun relationItems(relElement: JsonElement): List<PivotIoc> {
     val obj = relElement as? JsonObject ?: return emptyList()
     val dataEl = obj["data"] ?: return emptyList()
     return when (dataEl) {
-        is JsonArray -> dataEl.mapNotNull { item ->
-            val itemObj = item as? JsonObject ?: return@mapNotNull null
-            val id = itemObj["id"]?.asDisplayString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val type = itemObj["type"]?.asDisplayString()?.takeIf { it.isNotBlank() }
-            if (type != null) "$id ($type)" else id
-        }
-        is JsonObject -> {
-            val id = dataEl["id"]?.asDisplayString()?.takeIf { it.isNotBlank() }
-            val type = dataEl["type"]?.asDisplayString()?.takeIf { it.isNotBlank() }
-            if (id != null) listOf(if (type != null) "$id ($type)" else id) else emptyList()
-        }
+        is JsonArray -> dataEl.mapNotNull { relationObjectToPivot(it as? JsonObject) }
+        is JsonObject -> listOfNotNull(relationObjectToPivot(dataEl))
         else -> emptyList()
     }
+}
+
+private fun relationObjectToPivot(itemObj: JsonObject?): PivotIoc? {
+    if (itemObj == null) return null
+    val id = itemObj["id"]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val rawType = itemObj["type"]?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() } ?: ""
+    val attrs = itemObj["attributes"] as? JsonObject
+    val url = attrs?.get("url")?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() }
+    val name = attrs?.get("meaningful_name")?.asDisplayString()?.trim()?.takeIf { it.isNotBlank() }
+    val statsObj = attrs?.get("last_analysis_stats") as? JsonObject
+    val malicious = (statsObj?.get("malicious") as? JsonPrimitive)?.content?.toIntOrNull()
+
+    val scanTarget = url ?: id
+    val vtType = rawType.ifBlank {
+        when (ScanTargetClassifier.classify(scanTarget)?.type) {
+            ScanTargetType.IP -> "ip_address"
+            ScanTargetType.DOMAIN -> "domain"
+            ScanTargetType.URL -> "url"
+            ScanTargetType.HASH, null -> "file"
+        }
+    }
+    val displayType = when (vtType.lowercase(Locale.US)) {
+        "ip_address", "ip-address", "ip" -> "IP Address"
+        "domain" -> "Domain"
+        "url" -> "URL"
+        "file" -> "File"
+        else -> vtType
+    }
+    return PivotIoc(
+        target = scanTarget,
+        vtType = vtType,
+        displayType = displayType,
+        maliciousCount = malicious,
+        subtitle = name?.takeIf { it != scanTarget }
+    )
 }
 
 @Composable
@@ -2158,7 +2527,8 @@ private fun CompactMitreTechniqueRow(technique: UiMitreTechnique) {
 private fun NetworkAnalysisCard(
     behaviourSummary: JsonObject?,
     relationships: JsonObject?,
-    initiallyExpanded: Boolean = false
+    initiallyExpanded: Boolean = false,
+    onIocClick: (PivotIoc) -> Unit = {}
 ) {
     val netBehaviour = remember(behaviourSummary) {
         behaviourSummary
@@ -2187,7 +2557,7 @@ private fun NetworkAnalysisCard(
         netRelations.forEach { (key, items) ->
             JsonGroupLabel("${prettifyKey(key)} (${items.size})")
             items.take(30).forEach { entry ->
-                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = AmoledTextPrimary)
+                PivotIocRow(ioc = entry, onClick = onIocClick)
             }
             if (items.size > 30) {
                 KeyValueRow("", "+${items.size - 30} more")
@@ -2198,7 +2568,11 @@ private fun NetworkAnalysisCard(
 }
 
 @Composable
-private fun RelationsCard(relationships: JsonObject, initiallyExpanded: Boolean = false) {
+private fun RelationsCard(
+    relationships: JsonObject,
+    initiallyExpanded: Boolean = false,
+    onIocClick: (PivotIoc) -> Unit = {}
+) {
     val nonEmpty = remember(relationships) {
         relationships.entries
             .mapNotNull { (k, v) ->
@@ -2219,13 +2593,186 @@ private fun RelationsCard(relationships: JsonObject, initiallyExpanded: Boolean 
         nonEmpty.forEach { (key, items) ->
             JsonGroupLabel("${prettifyKey(key)} (${items.size})")
             items.take(30).forEach { entry ->
-                Text("• $entry", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = AmoledTextPrimary)
+                PivotIocRow(ioc = entry, onClick = onIocClick)
             }
             if (items.size > 30) {
                 KeyValueRow("", "+${items.size - 30} more")
             }
         }
     }
+}
+
+@Composable
+private fun PivotIocRow(
+    ioc: PivotIoc,
+    onClick: (PivotIoc) -> Unit
+) {
+    val isFlagged = (ioc.maliciousCount ?: 0) > 0
+    val rowModifier = if (isFlagged) {
+        Modifier
+            .fillMaxWidth()
+            .frostedTintedGlass(TintRed, AppleRed, shape = VetoShapes.Input, borderWidth = 0.65.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .frostedGlass(shape = VetoShapes.Input, fillBrush = FrostedGlassHighFillBrush, borderWidth = 0.65.dp)
+    }
+
+    Surface(
+        onClick = { onClick(ioc) },
+        modifier = rowModifier,
+        shape = VetoShapes.Input,
+        color = Color.Transparent
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = ioc.target,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = AmoledTextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val meta = listOfNotNull(ioc.displayType, ioc.subtitle).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmoledTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (isFlagged) {
+                Pill(
+                    text = "${ioc.maliciousCount} det",
+                    container = TintRed,
+                    content = AppleRed
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "Inspect indicator",
+                tint = if (isFlagged) AppleRed else AppleBlue,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun IocPivotDialog(
+    ioc: PivotIoc,
+    onDismiss: () -> Unit,
+    onScan: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    val isFlagged = (ioc.maliciousCount ?: 0) > 0
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AmoledSurface,
+        titleContentColor = AmoledTextPrimary,
+        textContentColor = AmoledTextSecondary,
+        shape = VetoShapes.HeroCard,
+        icon = {
+            Icon(
+                imageVector = if (isFlagged) Icons.Default.Warning else Icons.Default.Public,
+                contentDescription = null,
+                tint = if (isFlagged) AppleRed else AppleBlue
+            )
+        },
+        title = {
+            Text(
+                text = ioc.displayType.ifBlank { "Connected indicator" },
+                fontWeight = FontWeight.Medium
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .frostedGlass(shape = VetoShapes.Input, fillBrush = FrostedGlassHighFillBrush),
+                    shape = VetoShapes.Input,
+                    color = Color.Transparent
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = ioc.target,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = AmoledTextPrimary
+                        )
+                        ioc.subtitle?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AmoledTextSecondary
+                            )
+                        }
+                    }
+                }
+                if (isFlagged) {
+                    Pill(
+                        text = "${ioc.maliciousCount} engines flagged malicious",
+                        container = TintRed,
+                        content = AppleRed,
+                        icon = Icons.Default.GppBad
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onScan != null) {
+                        FlatButton(
+                            text = "Scan in Sentinel",
+                            icon = Icons.Default.Search,
+                            onClick = onScan,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    FlatOutlinedButton(
+                        text = "Copy indicator",
+                        icon = Icons.Default.ContentCopy,
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("IOC", ioc.target))
+                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FlatOutlinedButton(
+                        text = "Open on VirusTotal",
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentColor = AppleBlue,
+                        borderColor = AppleBlue.copy(alpha = 0.45f),
+                        onClick = {
+                            val url = ScanTargetClassifier.vtGuiUrl(ioc.vtType, ioc.target)
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                            }
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = AmoledTextSecondary)
+            }
+        }
+    )
 }
 
 // ============================================================================
@@ -2474,17 +3021,18 @@ private fun prettifyKey(key: String): String =
 // ============================================================================
 //  VIRUSTOTAL WEB REPORT & SHARE
 // ============================================================================
-private fun openVtReport(context: android.content.Context, report: FileReportResponse) {
-    val type = report.data.type.ifBlank { "file" }
-    val webUrl = "https://www.virustotal.com/gui/$type/${report.data.id}"
+private fun openVtReport(context: Context, report: FileReportResponse) {
+    val type = report.data.type.ifBlank { if (report.data.attributes.url != null) "url" else "file" }
+    val webUrl = ScanTargetClassifier.vtGuiUrl(type, report.data.id)
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, webUrl.toUri()))
     }
 }
 
-private fun shareReport(context: android.content.Context, report: FileReportResponse, verdict: Verdict) {
+private fun shareReport(context: Context, report: FileReportResponse, verdict: Verdict) {
     val attr = report.data.attributes
     val stats = attr.lastAnalysisStats
+    val vtType = report.data.type.lowercase(Locale.US)
     val verdictText = when (verdict) {
         Verdict.MALICIOUS -> "MALICIOUS"
         Verdict.SUSPICIOUS -> "SUSPICIOUS"
@@ -2495,9 +3043,15 @@ private fun shareReport(context: android.content.Context, report: FileReportResp
         appendLine("Sentinel: Analysis report")
         appendLine("Verdict: $verdictText")
         appendLine("Detections: ${stats.malicious} malicious / ${stats.suspicious} suspicious of ${stats.total} engines")
-        attr.url?.let { appendLine("URL: $it") }
-        attr.meaningfulName?.let { appendLine("File: $it") }
-        if (attr.url == null) appendLine("SHA-256: ${attr.sha256 ?: report.data.id}")
+        when {
+            attr.url != null || vtType == "url" -> appendLine("URL: ${attr.url ?: report.data.id}")
+            vtType == "ip_address" || vtType == "ip-address" -> appendLine("IP: ${report.data.id}")
+            vtType == "domain" -> appendLine("Domain: ${report.data.id}")
+            else -> {
+                attr.meaningfulName?.let { appendLine("File: $it") }
+                appendLine("SHA-256: ${attr.sha256 ?: report.data.id}")
+            }
+        }
         attr.popularThreatClassification?.suggestedThreatLabel?.let { appendLine("Label: $it") }
     }
     val intent = Intent(Intent.ACTION_SEND).apply {

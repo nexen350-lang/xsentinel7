@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +34,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -84,6 +84,10 @@ import com.quantum_prof.vtscansuite.ui.theme.TintOrange
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 sealed interface AiAnalysisState {
     data object Idle : AiAnalysisState
@@ -95,7 +99,9 @@ sealed interface AiAnalysisState {
         val label: String,
         val analysis: String,
         val modelUsed: String = "",
-        val fallbackFrom: String? = null
+        val fallbackFrom: String? = null,
+        val isCached: Boolean = false,
+        val analyzedAt: Long? = null
     ) : AiAnalysisState
     data class Error(val label: String, val message: String) : AiAnalysisState
 }
@@ -104,6 +110,7 @@ sealed interface AiAnalysisState {
 fun AiAnalysisDialog(
     state: AiAnalysisState,
     onCopyAnalysis: (String) -> Unit,
+    onReanalyze: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (state is AiAnalysisState.Idle) return
@@ -226,7 +233,10 @@ fun AiAnalysisDialog(
 
                 when (state) {
                     is AiAnalysisState.Loading -> {
-                        ModernAiLoadingBody(statusMessage = state.statusMessage)
+                        ModernAiLoadingBody(
+                            statusMessage = state.statusMessage,
+                            onCancel = onDismiss
+                        )
                     }
 
                     is AiAnalysisState.Error -> {
@@ -291,10 +301,12 @@ fun AiAnalysisDialog(
                                     .padding(horizontal = 18.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                if (state.modelUsed.isNotBlank()) {
+                                if (state.modelUsed.isNotBlank() || state.isCached) {
                                     ModelStatusChip(
                                         modelUsed = state.modelUsed,
-                                        fallbackFrom = state.fallbackFrom
+                                        fallbackFrom = state.fallbackFrom,
+                                        isCached = state.isCached,
+                                        analyzedAt = state.analyzedAt
                                     )
                                 }
 
@@ -310,8 +322,8 @@ fun AiAnalysisDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color(0xB3080A0F))
-                                .padding(horizontal = 18.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val copyBorder by animateColorAsState(
                                 targetValue = if (copied) AppleGreen.copy(alpha = 0.6f) else AmoledDivider,
@@ -328,11 +340,19 @@ fun AiAnalysisDialog(
                                 },
                                 modifier = Modifier.weight(1f)
                             )
+                            FlatOutlinedButton(
+                                text = "Refresh",
+                                icon = Icons.Default.Refresh,
+                                contentColor = Color(0xFF9CD2FF),
+                                borderColor = AmoledDivider,
+                                onClick = onReanalyze,
+                                modifier = Modifier.weight(1f)
+                            )
                             FlatButton(
                                 text = "Done",
                                 onClick = onDismiss,
                                 containerColor = AppleBlue,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.9f)
                             )
                         }
                     }
@@ -397,19 +417,42 @@ private fun MiniGeminiOrbBadge(modifier: Modifier = Modifier) {
     }
 }
 
+private val aiCacheDateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
+
 @Composable
 private fun ModelStatusChip(
     modelUsed: String,
-    fallbackFrom: String?
+    fallbackFrom: String?,
+    isCached: Boolean = false,
+    analyzedAt: Long? = null
 ) {
     val isFallback = fallbackFrom != null
-    val bgColor = if (isFallback) TintOrange.copy(alpha = 0.72f) else Color(0x331E7BFF)
-    val borderColor = if (isFallback) AppleOrange.copy(alpha = 0.45f) else Color(0x553DA0FF)
-    val iconColor = if (isFallback) AppleOrange else Color(0xFF7CC0FF)
-    val text = if (isFallback) {
-        "Analyzed with $modelUsed (auto-switched from $fallbackFrom)"
-    } else {
-        "Analyzed with $modelUsed"
+    val bgColor = when {
+        isFallback -> TintOrange.copy(alpha = 0.72f)
+        isCached -> Color(0x2B1FA968)
+        else -> Color(0x331E7BFF)
+    }
+    val borderColor = when {
+        isFallback -> AppleOrange.copy(alpha = 0.45f)
+        isCached -> AppleGreen.copy(alpha = 0.45f)
+        else -> Color(0x553DA0FF)
+    }
+    val iconColor = when {
+        isFallback -> AppleOrange
+        isCached -> AppleGreen
+        else -> Color(0xFF7CC0FF)
+    }
+    val modelDisplay = modelUsed.ifBlank { "Gemini" }
+    val timeSuffix = analyzedAt?.let {
+        runCatching {
+            " · " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(aiCacheDateFormatter)
+        }.getOrNull()
+    }.orEmpty()
+    val text = when {
+        isCached -> "Saved analysis ($modelDisplay$timeSuffix) · 0 API requests"
+        isFallback -> "Analyzed with $modelDisplay (auto-switched from $fallbackFrom)"
+        else -> "Analyzed with $modelDisplay"
     }
 
     Row(
@@ -439,7 +482,10 @@ private fun ModelStatusChip(
 }
 
 @Composable
-private fun ModernAiLoadingBody(statusMessage: String) {
+private fun ModernAiLoadingBody(
+    statusMessage: String,
+    onCancel: () -> Unit
+) {
     val transition = rememberInfiniteTransition(label = "aiLoadingPulse")
     val pulseAlpha by transition.animateFloat(
         initialValue = 0.25f,
@@ -501,6 +547,14 @@ private fun ModernAiLoadingBody(statusMessage: String) {
                 )
             }
         }
+
+        FlatOutlinedButton(
+            text = "Cancel",
+            onClick = onCancel,
+            contentColor = AmoledTextSecondary,
+            borderColor = AmoledDivider,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -740,19 +794,23 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
 
                 is MdBlock.Table -> {
                     val isRtl = containsArabic(block.headers.joinToString(" "))
+                    val useHorizontalScroll = block.headers.size > 3
                     CompositionLocalProvider(
                         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.03f))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                        ) {
+                        val containerModifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.03f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .let { mod ->
+                                if (useHorizontalScroll) mod.horizontalScroll(rememberScrollState()) else mod
+                            }
+
+                        Column(modifier = containerModifier) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .then(if (useHorizontalScroll) Modifier else Modifier.fillMaxWidth())
                                     .background(Color(0x2B1E7BFF))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -765,7 +823,7 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                                             textDirection = TextDirection.Content
                                         ),
                                         color = Color(0xFFC9E8FF),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = if (useHorizontalScroll) Modifier.width(120.dp) else Modifier.weight(1f)
                                     )
                                 }
                             }
@@ -773,7 +831,7 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                                 HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.07f))
                                 Row(
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .then(if (useHorizontalScroll) Modifier else Modifier.fillMaxWidth())
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -786,7 +844,7 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                                                 textDirection = TextDirection.Content
                                             ),
                                             color = Color(0xFFE5E8EC),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = if (useHorizontalScroll) Modifier.width(120.dp) else Modifier.weight(1f)
                                         )
                                     }
                                 }

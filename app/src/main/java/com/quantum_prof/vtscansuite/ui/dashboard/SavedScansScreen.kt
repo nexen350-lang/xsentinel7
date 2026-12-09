@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -130,7 +132,7 @@ fun SavedScansScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
 
-    val startOfTodayMillis = remember {
+    val startOfTodayMillis = remember(savedScans) {
         LocalDate.now()
             .atStartOfDay(ZoneId.systemDefault())
             .toInstant()
@@ -433,8 +435,10 @@ private fun SwipeableHistoryCard(
     }
 
     val typeIcon = remember(saved.id) {
+        val vtType = saved.report.data.type.lowercase(Locale.US)
         when {
             saved.isUrl -> Icons.Default.Link
+            vtType == "domain" || vtType == "ip_address" || vtType == "ip-address" -> Icons.Default.Language
             saved.report.data.attributes.androguard != null ||
                 saved.label.endsWith(".apk", ignoreCase = true) ||
                 saved.report.data.attributes.typeExtension.equals("apk", ignoreCase = true) -> Icons.Default.Android
@@ -601,6 +605,14 @@ private fun SwipeableHistoryCard(
                         color = if (flagged > 0) accent else AmoledTextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!saved.aiAnalysis.isNullOrBlank()) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = "AI analysis cached",
+                        tint = AppleBlue,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
                 Icon(

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Base64
 import androidx.core.content.ContextCompat
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.model.SavedScan
@@ -97,6 +96,9 @@ class ScanManager @Inject constructor(
 
     private var job: Job? = null
 
+    val isRunning: Boolean
+        get() = job?.isActive == true
+
     /** Offene Upload-Rückfrage; wird von der UI mit true/false beantwortet. */
     @Volatile
     private var uploadDecision: CompletableDeferred<Boolean>? = null
@@ -127,7 +129,7 @@ class ScanManager @Inject constructor(
         }.getOrNull() ?: return null
         return runCatching { savedScansRepository.findById(hash) }
             .getOrNull()
-            ?.takeIf { !it.isUrl && it.report.data.attributes.lastAnalysisResults.isNotEmpty() }
+            ?.takeIf { !it.isUrl && hasReportData(it) }
     }
 
     /**
@@ -135,22 +137,24 @@ class ScanManager @Inject constructor(
      */
     fun findSavedForUrl(savedScans: List<SavedScan>, rawUrl: String): SavedScan? {
         if (rawUrl.isBlank()) return null
-        val normalized = normalizeUrl(rawUrl)
-        val urlId = vtUrlId(normalized)
+        val variants = ScanTargetClassifier.urlVariants(rawUrl)
+        val urlIds = variants.map { ScanTargetClassifier.vtUrlId(it) }.toSet()
         return savedScans.firstOrNull { saved ->
             saved.isUrl &&
-                saved.report.data.attributes.lastAnalysisResults.isNotEmpty() &&
+                hasReportData(saved) &&
                 (
-                    saved.id == urlId ||
-                        saved.label.trim().equals(normalized, ignoreCase = true) ||
-                        saved.report.data.attributes.url?.trim()?.equals(normalized, ignoreCase = true) == true
+                    saved.id in urlIds ||
+                        variants.any { v ->
+                            saved.label.trim().equals(v, ignoreCase = true) ||
+                                saved.report.data.attributes.url?.trim()?.equals(v, ignoreCase = true) == true
+                        }
                     )
         }
     }
 
-    fun scanTarget(raw: String) {
-        val classified = ScanTargetClassifier.classify(raw) ?: return
-        when (classified.type) {
+    fun scanTarget(raw: String): Boolean {
+        val classified = ScanTargetClassifier.classify(raw) ?: return false
+        return when (classified.type) {
             ScanTargetType.HASH -> scanHash(classified.normalized)
             ScanTargetType.IP -> scanIp(classified.normalized)
             ScanTargetType.DOMAIN -> scanDomain(classified.normalized)
@@ -158,10 +162,10 @@ class ScanManager @Inject constructor(
         }
     }
 
-    fun scanHash(hash: String) = start(hash.trim()) { onProgress, requireKey ->
+    fun scanHash(hash: String): Boolean = start(hash.trim()) { onProgress, requireKey ->
         val normalized = hash.trim().lowercase()
         val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
-        if (cached != null && !cached.isUrl && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+        if (cached != null && !cached.isUrl && hasReportData(cached)) {
             when (awaitCachedChoice(cached, normalized)) {
                 CachedScanChoice.OPEN_SAVED ->
                     Result.success(ScanOutcome(cached.report, fromCache = true))
@@ -179,10 +183,10 @@ class ScanManager @Inject constructor(
         }
     }
 
-    fun scanIp(ip: String) = start(ip.trim()) { onProgress, requireKey ->
+    fun scanIp(ip: String): Boolean = start(ip.trim()) { onProgress, requireKey ->
         val normalized = ip.trim()
         val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
-        if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+        if (cached != null && hasReportData(cached)) {
             when (awaitCachedChoice(cached, normalized)) {
                 CachedScanChoice.OPEN_SAVED ->
                     Result.success(ScanOutcome(cached.report, fromCache = true))
@@ -200,10 +204,10 @@ class ScanManager @Inject constructor(
         }
     }
 
-    fun scanDomain(domain: String) = start(domain.trim()) { onProgress, requireKey ->
+    fun scanDomain(domain: String): Boolean = start(domain.trim()) { onProgress, requireKey ->
         val normalized = domain.trim().lowercase()
         val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
-        if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+        if (cached != null && hasReportData(cached)) {
             when (awaitCachedChoice(cached, normalized)) {
                 CachedScanChoice.OPEN_SAVED ->
                     Result.success(ScanOutcome(cached.report, fromCache = true))
@@ -221,11 +225,14 @@ class ScanManager @Inject constructor(
         }
     }
 
-    fun scanUrl(url: String) = start(url.trim()) { onProgress, requireKey ->
-        val normalized = normalizeUrl(url)
-        val urlId = vtUrlId(normalized)
-        val cached = runCatching { savedScansRepository.findUrl(normalized, urlId) }.getOrNull()
-        if (cached != null && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+    fun scanUrl(url: String): Boolean = start(url.trim()) { onProgress, requireKey ->
+        val variants = ScanTargetClassifier.urlVariants(url)
+        val cached = variants.firstNotNullOfOrNull { variant ->
+            runCatching {
+                savedScansRepository.findUrl(variant, ScanTargetClassifier.vtUrlId(variant))
+            }.getOrNull()
+        }
+        if (cached != null && hasReportData(cached)) {
             when (awaitCachedChoice(cached, url.trim())) {
                 CachedScanChoice.OPEN_SAVED ->
                     Result.success(ScanOutcome(cached.report, fromCache = true))
@@ -241,14 +248,19 @@ class ScanManager @Inject constructor(
         }
     }
 
-    fun scanApp(apkFile: File, name: String, isSystemApp: Boolean = false) = start(name) { onProgress, requireKey ->
+    private fun hasReportData(saved: SavedScan): Boolean {
+        val attrs = saved.report.data.attributes
+        return attrs.lastAnalysisResults.isNotEmpty() || attrs.lastAnalysisStats.total > 0
+    }
+
+    fun scanApp(apkFile: File, name: String, isSystemApp: Boolean = false): Boolean = start(name) { onProgress, requireKey ->
         val subject = if (isSystemApp) UploadSubject.SYSTEM_APP else UploadSubject.INSTALLED_APP
         analyzeFile(apkFile, subject, onProgress, deleteAfter = false, requireKey = requireKey)
     }
 
-    fun scanUri(uri: Uri) {
+    fun scanUri(uri: Uri): Boolean {
         val name = queryDisplayName(uri) ?: "file"
-        start(name) { onProgress, requireKey ->
+        return start(name) { onProgress, requireKey ->
             onProgress(ScanPhase.CHECKING, null)
             val temp = copyToCache(uri, name)
             analyzeFile(temp, UploadSubject.PICKED_FILE, onProgress, deleteAfter = true, requireKey = requireKey)
@@ -326,7 +338,7 @@ class ScanManager @Inject constructor(
             onProgress(ScanPhase.CHECKING, null)
             val hash = hashFileUseCase(file)
             val cached = runCatching { savedScansRepository.findById(hash) }.getOrNull()
-            if (cached != null && !cached.isUrl && cached.report.data.attributes.lastAnalysisResults.isNotEmpty()) {
+            if (cached != null && !cached.isUrl && hasReportData(cached)) {
                 when (awaitCachedChoice(cached, currentLabel.ifBlank { cached.label })) {
                     CachedScanChoice.OPEN_SAVED ->
                         return Result.success(ScanOutcome(cached.report, fromCache = true))
@@ -431,8 +443,8 @@ class ScanManager @Inject constructor(
     private fun start(
         label: String,
         block: suspend (onProgress: ProgressCallback, requireKey: suspend () -> String) -> Result<ScanOutcome>
-    ) {
-        if (job?.isActive == true) return // immer nur ein Scan gleichzeitig
+    ): Boolean {
+        if (job?.isActive == true) return false // immer nur ein Scan gleichzeitig
         currentLabel = label
         job = scope.launch {
             _state.value = ScanState.Running(ScanPhase.CHECKING, null, System.currentTimeMillis(), label)
@@ -469,7 +481,11 @@ class ScanManager @Inject constructor(
                             enriched.data.attributes.lastAnalysisStats.total > 0
                         ) {
                             runCatching {
-                                savedScansRepository.upsert(savedScanFrom(enriched, labelOverride = label))
+                                savedScansRepository.invalidateAiCache(enriched.data.id)
+                                savedScansRepository.upsert(
+                                    savedScanFrom(enriched, labelOverride = label),
+                                    preserveAiCache = false
+                                )
                             }
                         }
                         ScanState.Success(enriched, label)
@@ -486,24 +502,8 @@ class ScanManager @Inject constructor(
                 }
             )
         }
+        return true
     }
-
-    private fun normalizeUrl(url: String): String {
-        val trimmed = url.trim()
-        return if (trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true)
-        ) {
-            trimmed
-        } else {
-            "http://$trimmed"
-        }
-    }
-
-    private fun vtUrlId(url: String): String =
-        Base64.encodeToString(
-            url.toByteArray(Charsets.UTF_8),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
 
     private data class ScanOutcome(val report: FileReportResponse, val fromCache: Boolean)
 

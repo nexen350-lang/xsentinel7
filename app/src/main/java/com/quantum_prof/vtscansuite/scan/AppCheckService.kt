@@ -31,6 +31,7 @@ class AppCheckService : Service() {
     lateinit var appCheckManager: AppCheckManager
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var collectorJob: kotlinx.coroutines.Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -49,7 +50,8 @@ class AppCheckService : Service() {
         val initial = appCheckManager.state.value as? BulkCheckState.Running
         startInForeground(initial?.done ?: 0, initial?.total ?: 0, initial?.currentApp.orEmpty())
 
-        scope.launch {
+        collectorJob?.cancel()
+        collectorJob = scope.launch {
             appCheckManager.state.collect { state ->
                 when (state) {
                     is BulkCheckState.Running -> update(state)
@@ -86,7 +88,8 @@ class AppCheckService : Service() {
     }
 
     private fun finish() {
-        scope.cancel()
+        collectorJob?.cancel()
+        collectorJob = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

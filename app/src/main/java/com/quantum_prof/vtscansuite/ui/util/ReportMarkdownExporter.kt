@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import com.quantum_prof.vtscansuite.data.model.EngineResult
 import com.quantum_prof.vtscansuite.data.model.FileReportResponse
 import com.quantum_prof.vtscansuite.data.repository.PrefsRepository
+import com.quantum_prof.vtscansuite.scan.ScanTargetClassifier
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,7 +42,11 @@ object ReportMarkdownExporter {
         "androguard", "signature_info", "pe_info", "exiftool", "bundle_info",
         "url", "final_url", "title", "categories",
         "last_http_response_code", "last_http_response_content_length",
-        "redirection_chain", "outgoing_links", "threat_names"
+        "redirection_chain", "outgoing_links", "threat_names",
+        "asn", "as_owner", "country", "continent", "network", "regional_internet_registry",
+        "registrar", "last_update_date", "expiration_date", "whois", "whois_date",
+        "jarm", "last_dns_records", "last_dns_records_date",
+        "last_https_certificate", "last_https_certificate_date", "popularity_ranks"
     ) + STATIC_EXTRA_KEYS + NETWORK_ATTR_KEYS + BEHAVIOR_EXTRA_KEYS + CODE_INSIGHTS_KEYS
 
     private val exportDateFormatter: DateTimeFormatter =
@@ -79,7 +84,10 @@ object ReportMarkdownExporter {
         val attr = report.data.attributes
         val rawAttrs = report.data.attributesRaw
         val stats = attr.lastAnalysisStats
-        val isUrl = report.data.type == "url" || attr.url != null
+        val isUrl = report.data.type.equals("url", ignoreCase = true) || attr.url != null
+        val isIp = report.data.type.equals("ip_address", ignoreCase = true) ||
+            report.data.type.equals("ip-address", ignoreCase = true)
+        val isDomain = report.data.type.equals("domain", ignoreCase = true)
         val displayLabel = label.ifBlank {
             attr.meaningfulName?.takeIf { it.isNotBlank() }
                 ?: attr.url?.takeIf { it.isNotBlank() }
@@ -87,7 +95,7 @@ object ReportMarkdownExporter {
                 ?: report.data.id
         }
         val vtType = report.data.type.ifBlank { if (isUrl) "url" else "file" }
-        val vtGuiUrl = "https://www.virustotal.com/gui/$vtType/${report.data.id}"
+        val vtGuiUrl = ScanTargetClassifier.vtGuiUrl(vtType, report.data.id)
         val exportedAt = exportDateFormatter.format(Instant.now().atZone(ZoneId.systemDefault()))
 
         val unsupportedCount = stats.typeUnsupported
@@ -103,6 +111,14 @@ object ReportMarkdownExporter {
             else -> "NO VERDICT YET"
         }
 
+        val itemTypeLabel = when {
+            isUrl -> "URL"
+            isIp -> "IP Address"
+            isDomain -> "Domain"
+            attr.androguard != null -> "Android APK / File"
+            else -> report.data.type.ifBlank { "File" }
+        }
+
         val sb = StringBuilder()
 
         val promptText = aiPrompt.trim().ifEmpty { PrefsRepository.DEFAULT_AI_REPORT_PROMPT }
@@ -114,7 +130,7 @@ object ReportMarkdownExporter {
         sb.appendLine("# VirusTotal Scan Report")
         sb.appendLine()
         sb.appendLine("- **Item:** $displayLabel")
-        sb.appendLine("- **Item Type:** ${if (isUrl) "URL" else if (attr.androguard != null) "Android APK / File" else report.data.type.ifBlank { "File" }}")
+        sb.appendLine("- **Item Type:** $itemTypeLabel")
         sb.appendLine("- **Report ID:** `${report.data.id}`")
         sb.appendLine("- **VirusTotal Link:** $vtGuiUrl")
         sb.appendLine("- **Exported At:** $exportedAt")
@@ -189,14 +205,18 @@ object ReportMarkdownExporter {
             sb.appendLine()
         }
 
-        appendStaticAnalysisSection(sb, report, isUrl)
+        if (isIp || isDomain) {
+            appendIpOrDomainSection(sb, report, isIp, isDomain)
+        } else {
+            appendStaticAnalysisSection(sb, report, isUrl)
+        }
 
         attr.androguard?.let { ag ->
             appendAndroidAnalysisSection(sb, ag, rawAndroguard, attr.signatureInfo)
             appendPermissionAnalysisSection(sb, ag, rawAndroguard)
         }
 
-        appendBehaviorAnalysisSection(sb, report, isUrl)
+        appendBehaviorAnalysisSection(sb, report, isUrl || isIp || isDomain)
         appendNetworkAnalysisSection(sb, report, isUrl)
         appendRelationsSection(sb, report.data.relationships)
 
@@ -407,6 +427,89 @@ object ReportMarkdownExporter {
         val upper = perm.uppercase(Locale.US)
         val idx = KEY_PERMISSION_PRIORITY.indexOfFirst { upper.contains(it) }
         return if (idx >= 0) idx else KEY_PERMISSION_PRIORITY.size
+    }
+
+    private fun appendIpOrDomainSection(
+        sb: StringBuilder,
+        report: FileReportResponse,
+        isIp: Boolean,
+        isDomain: Boolean
+    ) {
+        val attr = report.data.attributes
+        sb.appendLine(if (isIp) "## IP Intelligence" else "## Domain & DNS Intelligence")
+        sb.appendLine()
+        sb.appendLine("- **${if (isIp) "IP Address" else "Domain"}:** `${report.data.id}`")
+        attr.network?.takeIf { it.isNotBlank() }?.let { sb.appendLine("- **Network (CIDR):** `$it`") }
+        attr.asn?.let { asn ->
+            val owner = attr.asOwner?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+            sb.appendLine("- **ASN:** AS$asn$owner")
+        } ?: attr.asOwner?.takeIf { it.isNotBlank() }?.let {
+            sb.appendLine("- **AS Owner:** $it")
+        }
+        if (!attr.country.isNullOrBlank() || !attr.continent.isNullOrBlank()) {
+            val loc = listOfNotNull(
+                attr.country?.takeIf { it.isNotBlank() },
+                attr.continent?.takeIf { it.isNotBlank() }
+            ).joinToString(" / ")
+            sb.appendLine("- **Location:** $loc")
+        }
+        attr.regionalInternetRegistry?.takeIf { it.isNotBlank() }?.let {
+            sb.appendLine("- **Registry (RIR):** $it")
+        }
+        attr.registrar?.takeIf { it.isNotBlank() }?.let {
+            sb.appendLine("- **Registrar:** $it")
+        }
+        attr.lastUpdateDate?.let { sb.appendLine("- **Last Updated:** ${formatReportEpochSeconds(it)}") }
+        attr.expirationDate?.let { sb.appendLine("- **Expiration Date:** ${formatReportEpochSeconds(it)}") }
+        attr.jarm?.takeIf { it.isNotBlank() }?.let { sb.appendLine("- **JARM Fingerprint:** `$it`") }
+        if (attr.categories.isNotEmpty()) {
+            val cats = attr.categories.entries.joinToString(", ") { "${it.key}: ${it.value}" }
+            sb.appendLine("- **Categories:** $cats")
+        }
+        if (attr.tags.isNotEmpty()) {
+            sb.appendLine("- **Tags:** ${attr.tags.joinToString(", ")}")
+        }
+        attr.popularityRanks?.takeIf { it.isNotEmpty() }?.let { ranks ->
+            val formatted = ranks.entries.mapNotNull { (vendor, obj) ->
+                val rank = (obj as? JsonObject)?.get("rank")?.asDisplayString()
+                if (rank != null) "$vendor (#$rank)" else null
+            }
+            if (formatted.isNotEmpty()) {
+                sb.appendLine("- **Popularity Ranks:** ${formatted.joinToString(", ")}")
+            }
+        }
+        sb.appendLine()
+
+        if (isDomain && attr.lastDnsRecords.isNotEmpty()) {
+            sb.appendLine("### DNS Records (${attr.lastDnsRecords.size})")
+            sb.appendLine()
+            attr.lastDnsRecords.take(40).forEach { rec ->
+                val ttlPart = rec.ttl?.let { " (TTL ${it}s)" }.orEmpty()
+                val prioPart = rec.priority?.let { " [prio $it]" }.orEmpty()
+                sb.appendLine("- **${rec.type}:** `${rec.value}`$prioPart$ttlPart")
+            }
+            sb.appendLine()
+        }
+
+        attr.lastHttpsCertificate?.takeIf { it.isNotEmpty() }?.let { cert ->
+            sb.appendLine("### HTTPS Certificate")
+            sb.appendLine()
+            attr.lastHttpsCertificateDate?.let {
+                sb.appendLine("- **Observed At:** ${formatReportEpochSeconds(it)}")
+            }
+            appendJsonObjectMarkdown(sb, cert)
+            sb.appendLine()
+        }
+
+        attr.whois?.takeIf { it.isNotBlank() }?.let { whois ->
+            sb.appendLine("### WHOIS Record")
+            sb.appendLine()
+            attr.whoisDate?.let { sb.appendLine("- **WHOIS Date:** ${formatReportEpochSeconds(it)}") }
+            sb.appendLine("```")
+            sb.appendLine(whois.trim().take(2400))
+            sb.appendLine("```")
+            sb.appendLine()
+        }
     }
 
     private fun appendStaticAnalysisSection(
