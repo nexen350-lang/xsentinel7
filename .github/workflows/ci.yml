@@ -47,9 +47,9 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          KEYSTORE_PATH="${{ runner.temp }}/sentinel-release.keystore"
+          KEYSTORE_PATH="${{ runner.temp }}/sentinel-release.p12"
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
-            echo "Using primary signing keystore from GitHub Secrets."
+            echo "Using signing keystore from GitHub Secrets."
             printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$KEYSTORE_PATH"
             echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
             if [ -n "$SIGNING_STORE_TYPE" ]; then
@@ -58,37 +58,59 @@ jobs:
             echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
-            keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | grep -E "Alias|SHA256" || true
-          elif [ -f "debug.keystore.base64" ]; then
-            echo "Using fixed repository keystore (debug.keystore.base64) for consistent release signing."
-            tr -d '\r\n' < debug.keystore.base64 | base64 --decode > "$KEYSTORE_PATH"
+            keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | grep -E "Alias|Valid from|SHA256"
+          elif [ -f "release.keystore.base64" ]; then
+            echo "Using fixed repository keystore (release.keystore.base64) for consistent signing."
+            tr -d ' \t\r\n' < release.keystore.base64 | base64 --decode > "$KEYSTORE_PATH"
             echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
             echo "SIGNING_STORE_TYPE=PKCS12" >> "$GITHUB_ENV"
-            echo "SIGNING_STORE_PASSWORD=android" >> "$GITHUB_ENV"
-            echo "SIGNING_KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
-            echo "SIGNING_KEY_PASSWORD=android" >> "$GITHUB_ENV"
-            echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
-            keytool -list -v -keystore "$KEYSTORE_PATH" -storetype PKCS12 -storepass android -alias androiddebugkey | grep -E "Alias|SHA256" || true
+            echo "SIGNING_STORE_PASSWORD=sentinel-release-key" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_ALIAS=sentinel" >> "$GITHUB_ENV"
+            echo "SIGNING_KEY_PASSWORD=sentinel-release-key" >> "$GITHUB_ENV"
+            keytool -list -v -keystore "$KEYSTORE_PATH" -storetype PKCS12 -storepass sentinel-release-key -alias sentinel | grep -E "Alias|Valid from|SHA256"
           else
-            echo "No signing keystore available; release APK will be built unsigned."
-            echo "HAS_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+            echo "Error: No signing keystore found (neither SIGNING_KEYSTORE_BASE64 secret nor release.keystore.base64)."
+            exit 1
           fi
 
       - name: Lint, unit tests and build APKs
         run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug assembleRelease
 
-      - name: Stage debug APK
+      - name: Verify APK signatures and stage artifacts
         run: |
           DEBUG_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_SRC="app/build/outputs/apk/release/app-release.apk"
+
           if [ ! -f "$DEBUG_SRC" ]; then
             echo "Error: Debug APK not found at $DEBUG_SRC"
             exit 1
           fi
+          if [ ! -f "$RELEASE_SRC" ]; then
+            echo "Error: Signed Release APK not found at $RELEASE_SRC (refusing unsigned fallback)."
+            exit 1
+          fi
+
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=""
+          if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR/build-tools" ]; then
+            APKSIGNER=$(find "$SDK_DIR/build-tools" -name apksigner | sort -V | tail -n 1)
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "Error: apksigner not found under Android SDK build-tools."
+            exit 1
+          fi
+
+          echo "Verifying debug APK signature:"
+          "$APKSIGNER" verify --verbose --print-certs "$DEBUG_SRC"
+          echo "Verifying release APK signature:"
+          "$APKSIGNER" verify --verbose --print-certs "$RELEASE_SRC"
+
           RELEASE_VER="${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}"
           DEBUG_APK="app/build/outputs/apk/debug/Sentinel-${RELEASE_VER}-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/Sentinel-${RELEASE_VER}-release.apk"
           cp "$DEBUG_SRC" "$DEBUG_APK"
-          ls -lh "$DEBUG_APK"
+          cp "$RELEASE_SRC" "$RELEASE_APK"
+          ls -lh "$DEBUG_APK" "$RELEASE_APK"
 
       - name: Upload Debug APK (Installable)
         uses: actions/upload-artifact@v7
@@ -98,54 +120,40 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Verify release APK signature and stage artifact
-        run: |
-          if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
-            APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          else
-            APK_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
-          fi
-          if [ ! -f "$APK_SRC" ]; then
-            echo "Error: Release APK not found at $APK_SRC"
-            exit 1
-          fi
-          if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
-            SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-            if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR/build-tools" ]; then
-              APKSIGNER=$(find "$SDK_DIR/build-tools" -name apksigner | sort -V | tail -n 1)
-              if [ -n "$APKSIGNER" ]; then
-                "$APKSIGNER" verify --print-certs "$APK_SRC"
-              fi
-            fi
-          fi
-          RELEASE_VER="${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}"
-          RELEASE_APK="app/build/outputs/apk/release/Sentinel-${RELEASE_VER}-release.apk"
-          cp "$APK_SRC" "$RELEASE_APK"
-          ls -lh "$RELEASE_APK"
-
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v7
         with:
           name: sentinel-release-apk
-          path: app/build/outputs/apk/release/Sentinel-*.apk
+          path: app/build/outputs/apk/release/Sentinel-*-release.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release
-        if: github.event_name != 'pull_request' && env.HAS_RELEASE_SIGNING == 'true'
-        uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ github.ref_type == 'tag' && format('Sentinel {0}', github.ref_name) || format('Sentinel v3.1.{0}', github.run_number) }}
-          files: |
-            app/build/outputs/apk/release/Sentinel-*.apk
-            app/build/outputs/apk/debug/Sentinel-*-debug.apk
-          fail_on_unmatched_files: true
-          make_latest: true
-          generate_release_notes: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RELEASE_VER="${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}"
+          RELEASE_TITLE="${{ github.ref_type == 'tag' && format('Sentinel {0}', github.ref_name) || format('Sentinel v3.1.{0}', github.run_number) }}"
+          DEBUG_APK="app/build/outputs/apk/debug/Sentinel-${RELEASE_VER}-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/Sentinel-${RELEASE_VER}-release.apk"
+
+          if gh release view "$RELEASE_VER" >/dev/null 2>&1; then
+            echo "Updating existing GitHub Release $RELEASE_VER..."
+            gh release upload "$RELEASE_VER" "$RELEASE_APK" "$DEBUG_APK" --clobber
+          else
+            echo "Creating GitHub Release $RELEASE_VER..."
+            gh release create "$RELEASE_VER" "$RELEASE_APK" "$DEBUG_APK" \
+              --target "${{ github.sha }}" \
+              --title "$RELEASE_TITLE" \
+              --generate-notes \
+              --latest || \
+            gh release create "$RELEASE_VER" "$RELEASE_APK" "$DEBUG_APK" \
+              --target "${{ github.sha }}" \
+              --title "$RELEASE_TITLE" \
+              --notes "Automated Sentinel build ($RELEASE_VER)." \
+              --latest
+          fi
 
       - name: Upload lint and test reports
         if: failure()
