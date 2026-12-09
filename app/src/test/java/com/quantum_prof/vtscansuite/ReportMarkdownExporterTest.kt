@@ -346,8 +346,7 @@ class ReportMarkdownExporterTest {
         assertTrue(ipMd.contains("- **Item Type:** IP Address"))
         assertTrue(ipMd.contains("https://www.virustotal.com/gui/ip-address/8.8.8.8"))
         assertTrue(ipMd.contains("## IP Intelligence"))
-        assertTrue(ipMd.contains("- **AS Owner:** GOOGLE"))
-        assertTrue(ipMd.contains("- **ASN:** AS15169"))
+        assertTrue(ipMd.contains("- **ASN:** AS15169 (GOOGLE)"))
         assertFalse(ipMd.contains("Not executed in sandbox"))
         assertFalse(ipMd.contains("## Static Analysis & File Identity"))
 
@@ -374,6 +373,6 @@ class ReportMarkdownExporterTest {
         assertTrue(domainMd.contains("## Domain & DNS Intelligence"))
         assertTrue(domainMd.contains("- **Registrar:** Example Registrar LLC"))
         assertTrue(domainMd.contains("### DNS Records (1)"))
-        assertTrue(domainMd.contains("| A | `93.184.216.34` | 300s |"))
+        assertTrue(domainMd.contains("- **A:** `93.184.216.34` (TTL 300s)"))
     }
 }
