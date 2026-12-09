@@ -567,11 +567,13 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun refreshReport(report: FileReportResponse, label: String): Boolean {
-        val started = scanManager.refreshReport(report, label)
-        if (!started && scanManager.isRunning) {
+        val canStart = !scanManager.isRunning
+        if (!canStart) {
             _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
+            return false
         }
-        return started
+        scanManager.refreshReport(report, label)
+        return true
     }
 
     fun deleteSavedScan(saved: SavedScan) {
