@@ -61,7 +61,8 @@ sealed interface GeminiTestState {
 
 data class ReportSelection(
     val report: FileReportResponse,
-    val label: String
+    val label: String,
+    val initialSubPage: String? = null
 )
 
 @HiltViewModel
@@ -82,12 +83,21 @@ class DashboardViewModel @Inject constructor(
         .map { it.toDashboardState() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardState.Idle)
 
-    /** Active & last report live in ViewModel so configuration changes (rotation) preserve ResultsScreen. */
-    private val _activeReport = MutableStateFlow<ReportSelection?>(null)
-    val activeReport: StateFlow<ReportSelection?> = _activeReport.asStateFlow()
+    /** Active report stack & last report live in ViewModel so configuration changes and IOC pivots preserve navigation. */
+    private val _reportStack = MutableStateFlow<List<ReportSelection>>(emptyList())
+    val activeReport: StateFlow<ReportSelection?> = _reportStack
+        .map { it.lastOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val reportStackDepth: StateFlow<Int> = _reportStack
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     private val _lastReport = MutableStateFlow<ReportSelection?>(null)
     val lastReport: StateFlow<ReportSelection?> = _lastReport.asStateFlow()
+
+    private var pendingPivotStack: List<ReportSelection> = emptyList()
+    private var lastHandledSuccessReport: FileReportResponse? = null
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
@@ -214,6 +224,9 @@ class DashboardViewModel @Inject constructor(
         // Track single-app scan outcome and always clear pendingSingleCheck on Idle/Success/Error
         viewModelScope.launch {
             scanManager.state.collect { state ->
+                if (state !is ScanState.Success) {
+                    lastHandledSuccessReport = null
+                }
                 val app = pendingSingleCheck ?: return@collect
                 when (state) {
                     is ScanState.Success -> {
@@ -243,14 +256,51 @@ class DashboardViewModel @Inject constructor(
         _dismissedClipboardTarget.value = _rawClipboardTarget.value
     }
 
-    fun openReport(report: FileReportResponse, label: String) {
-        val selection = ReportSelection(report, label)
-        _activeReport.value = selection
-        _lastReport.value = selection
+    fun openReport(report: FileReportResponse, label: String, fromScanSuccess: Boolean = false) {
+        if (fromScanSuccess) {
+            if (lastHandledSuccessReport === report) return
+            lastHandledSuccessReport = report
+        }
+        val currentStack = _reportStack.value
+        val updatedStack = when {
+            pendingPivotStack.isNotEmpty() -> {
+                val base = pendingPivotStack
+                pendingPivotStack = emptyList()
+                base + ReportSelection(report, label)
+            }
+            currentStack.lastOrNull()?.report?.data?.id == report.data.id -> {
+                val preservedSubPage = currentStack.last().initialSubPage
+                currentStack.dropLast(1) + ReportSelection(report, label, preservedSubPage)
+            }
+            else -> listOf(ReportSelection(report, label))
+        }
+        _reportStack.value = updatedStack
+        _lastReport.value = updatedStack.last()
+    }
+
+    fun updateCurrentReportSubPage(subPageName: String?) {
+        val current = _reportStack.value
+        val top = current.lastOrNull() ?: return
+        if (top.initialSubPage == subPageName) return
+        _reportStack.value = current.dropLast(1) + top.copy(initialSubPage = subPageName)
     }
 
     fun closeReport() {
-        _activeReport.value = null
+        val current = _reportStack.value
+        if (current.size > 1) {
+            val popped = current.dropLast(1)
+            _reportStack.value = popped
+            _lastReport.value = popped.last()
+        } else {
+            _reportStack.value = emptyList()
+            pendingPivotStack = emptyList()
+            scanManager.acknowledge()
+        }
+    }
+
+    fun closeAllReports() {
+        _reportStack.value = emptyList()
+        pendingPivotStack = emptyList()
         scanManager.acknowledge()
     }
 
@@ -476,17 +526,33 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    fun resetState() = scanManager.acknowledge()
+    private fun restorePendingPivotIfAny() {
+        if (pendingPivotStack.isNotEmpty()) {
+            _reportStack.value = pendingPivotStack
+            pendingPivotStack = emptyList()
+        }
+    }
+
+    fun resetState() {
+        scanManager.acknowledge()
+        restorePendingPivotIfAny()
+    }
 
     fun confirmUpload() = scanManager.confirmUpload()
 
-    fun declineUpload() = scanManager.declineUpload()
+    fun declineUpload() {
+        scanManager.declineUpload()
+        restorePendingPivotIfAny()
+    }
 
     fun chooseCachedOpen() = scanManager.chooseCachedOpen()
 
     fun chooseCachedRescan() = scanManager.chooseCachedRescan()
 
-    fun cancelCachedChoice() = scanManager.cancelCachedChoice()
+    fun cancelCachedChoice() {
+        scanManager.cancelCachedChoice()
+        restorePendingPivotIfAny()
+    }
 
     suspend fun findSavedForUri(uri: Uri): SavedScan? =
         withContext(Dispatchers.IO) { scanManager.findSavedByUri(uri) }
@@ -498,6 +564,7 @@ class DashboardViewModel @Inject constructor(
 
     fun scanTarget(target: String): Boolean {
         if (target.isBlank()) return false
+        pendingPivotStack = emptyList()
         val started = scanManager.scanTarget(target)
         if (!started && scanManager.isRunning) {
             _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
@@ -505,11 +572,27 @@ class DashboardViewModel @Inject constructor(
         return started
     }
 
+    fun scanIocFromReport(target: String): Boolean {
+        if (target.isBlank()) return false
+        val stackToRestore = _reportStack.value
+        val started = scanManager.scanTarget(target)
+        if (!started) {
+            if (scanManager.isRunning) {
+                _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
+            }
+            return false
+        }
+        pendingPivotStack = stackToRestore
+        _reportStack.value = emptyList()
+        return true
+    }
+
     fun scanApp(app: InstalledApp): Boolean {
         if (scanManager.isRunning) {
             _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
             return false
         }
+        pendingPivotStack = emptyList()
         pendingSingleCheck = app
         val started = scanManager.scanApp(app.apkFile, app.name, isSystemApp = app.isSystem)
         if (!started) {
@@ -543,6 +626,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun scanUri(uri: Uri): Boolean {
+        pendingPivotStack = emptyList()
         val started = scanManager.scanUri(uri)
         if (!started && scanManager.isRunning) {
             _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
@@ -563,14 +647,21 @@ class DashboardViewModel @Inject constructor(
 
     /** Opens a saved scan directly without colliding with any background scan. */
     fun openSavedScan(saved: SavedScan) {
+        pendingPivotStack = emptyList()
         openReport(saved.report, saved.label)
     }
 
-    fun refreshReport(report: FileReportResponse, label: String): Boolean {
+    fun refreshReport(report: FileReportResponse, label: String, fromOpenReport: Boolean = false): Boolean {
         val canStart = !scanManager.isRunning
         if (!canStart) {
             _toastEvents.tryEmit("A scan is already in progress. Please wait for it to finish.")
             return false
+        }
+        if (fromOpenReport) {
+            pendingPivotStack = _reportStack.value.dropLast(1)
+            _reportStack.value = emptyList()
+        } else {
+            pendingPivotStack = emptyList()
         }
         scanManager.refreshReport(report, label)
         return true

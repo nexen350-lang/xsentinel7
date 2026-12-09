@@ -163,17 +163,19 @@ fun DraggableAiFloatingButton(
                         .drawBehind {
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val radius = size.minDimension / 2f
-                            val glowRadius = radius + 24.dp.toPx() * (0.95f + 0.15f * (glowBoost - 1f))
-                            val innerAlpha = (0.34f * glowBoost).coerceAtMost(0.58f)
-                            val midAlpha = (0.14f * glowBoost).coerceAtMost(0.28f)
+                            val glowExtentPx = 18.dp.toPx() * (0.95f + 0.20f * (glowBoost - 1f))
+                            val glowRadius = radius + glowExtentPx
+                            val rimPeakAlpha = (0.34f * glowBoost).coerceAtMost(0.54f)
+                            val outerFadeAlpha = (0.12f * glowBoost).coerceAtMost(0.24f)
 
-                            // Soft blue #1E7BFF outer aura over pure AMOLED black
+                            // Subtle blue outer bloom concentrated around the circular edges
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        outerGlowBlue.copy(alpha = innerAlpha),
-                                        outerGlowBlue.copy(alpha = midAlpha),
-                                        Color.Transparent
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.58f to outerGlowBlue.copy(alpha = outerFadeAlpha),
+                                        0.76f to outerGlowBlue.copy(alpha = rimPeakAlpha),
+                                        1.00f to Color.Transparent
                                     ),
                                     center = center,
                                     radius = glowRadius
@@ -181,13 +183,33 @@ fun DraggableAiFloatingButton(
                                 radius = glowRadius,
                                 center = center
                             )
+
+                            // Soft blurred perimeter ring hugging the outer edge
+                            val ringBlurPx = 7.dp.toPx() * (0.95f + 0.15f * (glowBoost - 1f))
+                            val ringStrokePx = 3.dp.toPx()
+                            val ringAlpha = (0.50f * glowBoost).coerceAtMost(0.78f)
+                            drawIntoCanvas { canvas ->
+                                val ringPaint = Paint().asFrameworkPaint().apply {
+                                    isAntiAlias = true
+                                    style = android.graphics.Paint.Style.STROKE
+                                    strokeWidth = ringStrokePx
+                                    color = rimBlue.copy(alpha = ringAlpha).toArgb()
+                                    maskFilter = BlurMaskFilter(ringBlurPx, BlurMaskFilter.Blur.NORMAL)
+                                }
+                                canvas.nativeCanvas.drawCircle(
+                                    center.x,
+                                    center.y,
+                                    radius,
+                                    ringPaint
+                                )
+                            }
                         }
                         .shadow(
-                            elevation = 24.dp,
+                            elevation = 14.dp,
                             shape = CircleShape,
                             clip = false,
-                            ambientColor = outerGlowBlue,
-                            spotColor = outerGlowBlue
+                            ambientColor = outerGlowBlue.copy(alpha = 0.45f),
+                            spotColor = outerGlowBlue.copy(alpha = 0.65f)
                         )
                 ) {
                     Surface(
@@ -209,40 +231,53 @@ fun DraggableAiFloatingButton(
                             val center = Offset(w / 2f, h / 2f)
                             val radius = size.minDimension / 2f
 
-                            // 1. Milky translucent glass sphere body (radial gradient centered at 35% / 28%)
+                            // 1. Translucent smoked frosted-glass body (lets cards/content peek softly through)
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colorStops = arrayOf(
-                                        0.00f to Color(0x667CC0FF), // #7CC0FF @ 40%
-                                        0.52f to Color(0x591650B8), // #1650B8 @ 35%
-                                        1.00f to Color(0xE6030B1F)  // #030B1F @ 90%
+                                        0.00f to Color(0x6B4B5668), // soft smoky frost sheen (~42% alpha)
+                                        0.56f to Color(0x7D1E232C), // smoked dark frosted glass (~49% alpha)
+                                        1.00f to Color(0xA30E1626)  // deeper slate-navy glass edge (~64% alpha)
                                     ),
-                                    center = Offset(w * 0.35f, h * 0.28f),
+                                    center = Offset(w * 0.34f, h * 0.28f),
                                     radius = size.maxDimension * 0.78f
                                 ),
                                 radius = radius,
                                 center = center
                             )
 
-                            // 2. Subtle white inner frost layer (6–8% alpha) over the top half of the sphere
-                            drawArc(
+                            // 2. Frosted milky glass diffusion wash across the lens
+                            drawCircle(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.08f),
-                                        Color.White.copy(alpha = 0.06f),
-                                        Color.Transparent
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color(0xFF7CC0FF).copy(alpha = 0.05f),
+                                        Color.White.copy(alpha = 0.03f)
                                     ),
                                     startY = 0f,
-                                    endY = h * 0.56f
+                                    endY = h
                                 ),
-                                startAngle = 180f,
-                                sweepAngle = 180f,
-                                useCenter = true,
-                                topLeft = Offset.Zero,
-                                size = Size(w, h)
+                                radius = radius,
+                                center = center
                             )
 
-                            // 3. Soft white elliptical highlight at top-left (~25% alpha)
+                            // 3. Subtle inner blue edge-bleed refraction near the glass perimeter
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.64f to Color.Transparent,
+                                        0.89f to rimBlue.copy(alpha = 0.16f),
+                                        1.00f to outerGlowBlue.copy(alpha = 0.34f)
+                                    ),
+                                    center = center,
+                                    radius = radius
+                                ),
+                                radius = radius,
+                                center = center
+                            )
+
+                            // 4. Soft white elliptical specular highlight at top-left
                             withTransform({
                                 rotate(degrees = -28f, pivot = Offset(w * 0.32f, h * 0.24f))
                             }) {
@@ -252,8 +287,8 @@ fun DraggableAiFloatingButton(
                                 drawOval(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.26f),
-                                            Color.White.copy(alpha = 0.10f),
+                                            Color.White.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.09f),
                                             Color.Transparent
                                         ),
                                         center = Offset(w * 0.32f, h * 0.24f),
@@ -264,15 +299,15 @@ fun DraggableAiFloatingButton(
                                 )
                             }
 
-                            // 4. Faint blue reflection ellipse at the bottom of the sphere
-                            val refWidth = w * 0.54f
-                            val refHeight = h * 0.18f
-                            val refCenter = Offset(w * 0.50f, h * 0.84f)
+                            // 5. Faint cool-blue inner reflection ellipse near the bottom rim
+                            val refWidth = w * 0.52f
+                            val refHeight = h * 0.16f
+                            val refCenter = Offset(w * 0.50f, h * 0.85f)
                             drawOval(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        rimBlue.copy(alpha = 0.24f),
-                                        outerGlowBlue.copy(alpha = 0.10f),
+                                        rimBlue.copy(alpha = 0.20f),
+                                        outerGlowBlue.copy(alpha = 0.08f),
                                         Color.Transparent
                                     ),
                                     center = refCenter,
@@ -282,7 +317,7 @@ fun DraggableAiFloatingButton(
                                 size = Size(refWidth, refHeight)
                             )
 
-                            // 5. Four-point sparkle star + top-right mini sparkle + blurred blue copy behind
+                            // 6. Four-point sparkle star + top-right mini sparkle + soft icy-blue aura
                             val mainCenter = Offset(w * 0.47f, h * 0.52f)
                             val mainRadius = w * 0.23f
                             val mainStar = buildFourPointSparklePath(
@@ -301,12 +336,12 @@ fun DraggableAiFloatingButton(
                                 waistFactor = 0.26f
                             )
 
-                            val starBlurPx = 5.5.dp.toPx() * (0.9f + 0.25f * (glowBoost - 1f))
-                            val starGlowAlpha = (0.72f * glowBoost).coerceAtMost(0.95f)
+                            val starBlurPx = 5.dp.toPx() * (0.95f + 0.25f * (glowBoost - 1f))
+                            val starGlowAlpha = (0.58f * glowBoost).coerceAtMost(0.86f)
                             drawIntoCanvas { canvas ->
                                 val glowPaint = Paint().asFrameworkPaint().apply {
                                     isAntiAlias = true
-                                    color = outerGlowBlue.copy(alpha = starGlowAlpha).toArgb()
+                                    color = rimBlue.copy(alpha = starGlowAlpha).toArgb()
                                     maskFilter = BlurMaskFilter(starBlurPx, BlurMaskFilter.Blur.NORMAL)
                                 }
                                 canvas.nativeCanvas.drawPath(mainStar.asAndroidPath(), glowPaint)
@@ -314,26 +349,27 @@ fun DraggableAiFloatingButton(
                             }
 
                             val starGradient = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFC9E8FF), Color(0xFF2A8CFF)),
+                                colors = listOf(Color(0xFFF2F8FF), Color(0xFF9AD0FF)),
                                 startY = mainCenter.y - mainRadius,
                                 endY = mainCenter.y + mainRadius
                             )
                             drawPath(path = mainStar, brush = starGradient)
 
                             val miniStarGradient = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFC9E8FF), Color(0xFF2A8CFF)),
+                                colors = listOf(Color(0xFFF2F8FF), Color(0xFF9AD0FF)),
                                 startY = miniCenter.y - miniRadius,
                                 endY = miniCenter.y + miniRadius
                             )
                             drawPath(path = miniStar, brush = miniStarGradient)
 
-                            // 6. 1.5dp rim stroke: white (65% alpha) top-left -> #3DA0FF (55% alpha) bottom-right
-                            val rimStrokePx = 1.5.dp.toPx()
+                            // 7. Crisp frosted glass rim stroke: icy white top-left -> luminous #3DA0FF/#1E7BFF bottom-right
+                            val rimStrokePx = 1.4.dp.toPx()
                             drawCircle(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.65f),
-                                        rimBlue.copy(alpha = 0.55f)
+                                    colorStops = arrayOf(
+                                        0.00f to Color.White.copy(alpha = 0.80f),
+                                        0.42f to Color(0xFF8CC8FF).copy(alpha = 0.68f),
+                                        1.00f to outerGlowBlue.copy(alpha = 0.84f)
                                     ),
                                     start = Offset.Zero,
                                     end = Offset(w, h)

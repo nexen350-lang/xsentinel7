@@ -324,14 +324,23 @@ fun ResultsScreen(
     onBackClick: () -> Unit,
     showHelp: Boolean = true,
     onRefreshClick: (() -> Unit)? = null,
-    onScanIoc: ((String) -> Unit)? = null
+    onScanIoc: ((String) -> Unit)? = null,
+    initialSubPageName: String? = null,
+    onSubPageChanged: ((String?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val attr = report.data.attributes
     val stats = attr.lastAnalysisStats
     val e = MaterialTheme.expressive
 
-    var activeSubPage by rememberSaveable { mutableStateOf<DetailSubPage?>(null) }
+    var activeSubPage by rememberSaveable(report.data.id) {
+        mutableStateOf(
+            initialSubPageName?.let { name -> DetailSubPage.entries.firstOrNull { it.name == name } }
+        )
+    }
+    LaunchedEffect(activeSubPage) {
+        onSubPageChanged?.invoke(activeSubPage?.name)
+    }
     var selectedPivotIoc by remember { mutableStateOf<PivotIoc?>(null) }
 
     BackHandler {

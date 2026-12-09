@@ -43,6 +43,7 @@ import com.quantum_prof.vtscansuite.ui.components.AiAnalysisDialog
 import com.quantum_prof.vtscansuite.ui.components.DraggableAiFloatingButton
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardScreen
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardState
+import com.quantum_prof.vtscansuite.ui.dashboard.DashboardSubScreen
 import com.quantum_prof.vtscansuite.ui.dashboard.DashboardViewModel
 import com.quantum_prof.vtscansuite.ui.intro.IntroScreen
 import com.quantum_prof.vtscansuite.ui.results.ResultsScreen
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
 
                     val activeSelection by viewModel.activeReport.collectAsState()
                     val lastSelection by viewModel.lastReport.collectAsState()
+                    val reportStackDepth by viewModel.reportStackDepth.collectAsState()
 
                     // Deutliches Abschluss-Feedback, sobald ein Scan fertig ist (einmalig pro Wechsel)
                     LaunchedEffect(uiState) {
@@ -136,11 +138,13 @@ class MainActivity : ComponentActivity() {
 
                     // Intro only shown until continued or bypassed by a share intent
                     var showIntro by rememberSaveable { mutableStateOf(shareNonce == 0) }
+                    var currentDashboardTab by rememberSaveable { mutableStateOf(DashboardSubScreen.Home) }
 
                     LaunchedEffect(shareNonce) {
                         if (shareNonce > 0) {
                             showIntro = false
-                            viewModel.closeReport()
+                            currentDashboardTab = DashboardSubScreen.Home
+                            viewModel.closeAllReports()
                         }
                     }
 
@@ -148,7 +152,9 @@ class MainActivity : ComponentActivity() {
                         showIntro -> TopScreen.Intro
                         activeSelection != null -> TopScreen.Results(
                             report = activeSelection!!.report,
-                            label = activeSelection!!.label
+                            label = activeSelection!!.label,
+                            initialSubPageName = activeSelection!!.initialSubPage,
+                            stackDepth = reportStackDepth
                         )
                         else -> TopScreen.Dashboard
                     }
@@ -160,7 +166,13 @@ class MainActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = topScreen,
-                        contentKey = { it.order }, // Übergang nur bei echtem Screen-Wechsel
+                        contentKey = { screen ->
+                            when (screen) {
+                                TopScreen.Intro -> "intro"
+                                TopScreen.Dashboard -> "dashboard"
+                                is TopScreen.Results -> "results:${screen.report.data.id}:${screen.stackDepth}"
+                            }
+                        },
                         transitionSpec = { fadeThrough() },
                         label = "topNav"
                     ) { screen ->
@@ -177,14 +189,14 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = { viewModel.closeReport() },
                                 showHelp = showHelp,
                                 onRefreshClick = {
-                                    if (viewModel.refreshReport(screen.report, screen.label)) {
-                                        viewModel.closeReport()
-                                    }
+                                    viewModel.refreshReport(screen.report, screen.label, fromOpenReport = true)
                                 },
                                 onScanIoc = { target ->
-                                    if (viewModel.scanTarget(target)) {
-                                        viewModel.closeReport()
-                                    }
+                                    viewModel.scanIocFromReport(target)
+                                },
+                                initialSubPageName = screen.initialSubPageName,
+                                onSubPageChanged = { subPageName ->
+                                    viewModel.updateCurrentReportSubPage(subPageName)
                                 }
                             )
                             TopScreen.Dashboard -> DashboardScreen(
@@ -206,7 +218,7 @@ class MainActivity : ComponentActivity() {
                                 onDeleteSavedScan = { saved -> viewModel.deleteSavedScan(saved) },
                                 onClearSavedScans = { viewModel.clearSavedScans() },
                                 onRescanSavedScan = { saved -> viewModel.refreshReport(saved.report, saved.label) },
-                                onNavigateToResults = { r, label -> viewModel.openReport(r, label) },
+                                onNavigateToResults = { r, label -> viewModel.openReport(r, label, fromScanSuccess = true) },
                                 onDismissError = { viewModel.resetState() },
                                 showHelp = showHelp,
                                 onSetShowHelp = { viewModel.setShowHelp(it) },
@@ -240,7 +252,8 @@ class MainActivity : ComponentActivity() {
                                 onCancelCachedMatch = { viewModel.cancelCachedChoice() },
                                 onFindSavedForUri = { uri -> viewModel.findSavedForUri(uri) },
                                 onFindSavedForUrl = { url, scans -> viewModel.findSavedForUrl(url, scans) },
-                                onDismissClipboard = { viewModel.dismissClipboardBanner() }
+                                onDismissClipboard = { viewModel.dismissClipboardBanner() },
+                                onSubScreenChanged = { currentDashboardTab = it }
                             )
                         }
                     }
@@ -248,9 +261,14 @@ class MainActivity : ComponentActivity() {
                     val targetSelection = activeSelection ?: lastSelection
                     val exportTarget = targetSelection?.report
                     val exportLabel = targetSelection?.label.orEmpty()
-                    DraggableAiFloatingButton(
-                        hasReport = exportTarget != null,
-                        reportLabel = exportLabel,
+                    val showAiFloatingButton = topScreen == TopScreen.Dashboard &&
+                        currentDashboardTab == DashboardSubScreen.Home &&
+                        uiState !is DashboardState.Loading
+
+                    if (showAiFloatingButton) {
+                        DraggableAiFloatingButton(
+                            hasReport = exportTarget != null,
+                            reportLabel = exportLabel,
                         onAnalyzeWithAi = {
                             if (exportTarget == null) {
                                 Toast.makeText(
@@ -353,6 +371,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
+                    }
 
                     AiAnalysisDialog(
                         state = aiAnalysisState,
@@ -454,7 +473,12 @@ private sealed interface TopScreen {
         override val order = 1
     }
 
-    data class Results(val report: FileReportResponse, val label: String) : TopScreen {
+    data class Results(
+        val report: FileReportResponse,
+        val label: String,
+        val initialSubPageName: String? = null,
+        val stackDepth: Int = 1
+    ) : TopScreen {
         override val order = 2
     }
 }
