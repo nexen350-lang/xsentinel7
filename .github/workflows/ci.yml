@@ -134,11 +134,16 @@ jobs:
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request' && env.HAS_RELEASE_SIGNING == 'true'
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v3.1.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           name: ${{ github.ref_type == 'tag' && format('Sentinel {0}', github.ref_name) || format('Sentinel v3.1.{0}', github.run_number) }}
-          files: app/build/outputs/apk/release/Sentinel-*.apk
+          files: |
+            app/build/outputs/apk/release/Sentinel-*.apk
+            app/build/outputs/apk/debug/Sentinel-*-debug.apk
+          fail_on_unmatched_files: true
           make_latest: true
           generate_release_notes: true
 
