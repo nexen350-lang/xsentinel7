@@ -191,7 +191,7 @@ class SavedScansRepository @Inject constructor(
 
     suspend fun findById(id: String): SavedScan? = withContext(Dispatchers.IO) {
         ensureInitialized()
-        _savedScans.value.firstOrNull { it.id.equals(id, ignoreCase = true) }
+        _savedScans.value.firstOrNull { sameReportId(it, id) }
     }
 
     suspend fun findUrl(normalizedUrl: String, urlId: String): SavedScan? = withContext(Dispatchers.IO) {

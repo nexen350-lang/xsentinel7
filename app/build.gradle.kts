@@ -132,6 +132,4 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0") // Hauptversion muss zu Retrofit passen
 
     implementation("androidx.datastore:datastore-preferences:1.2.1")
-    // Falls du zusätzlich Proto DataStore nutzt:
-    implementation("androidx.datastore:datastore:1.2.1")
 }

@@ -2765,7 +2765,12 @@ private fun IocPivotDialog(
                         contentColor = AppleBlue,
                         borderColor = AppleBlue.copy(alpha = 0.45f),
                         onClick = {
-                            val url = ScanTargetClassifier.vtGuiUrl(ioc.vtType, ioc.target)
+                            val guiId = if (ioc.vtType.equals("url", ignoreCase = true)) {
+                                ScanTargetClassifier.vtUrlId(ScanTargetClassifier.normalizeUrl(ioc.target))
+                            } else {
+                                ioc.target
+                            }
+                            val url = ScanTargetClassifier.vtGuiUrl(ioc.vtType, guiId)
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                             }

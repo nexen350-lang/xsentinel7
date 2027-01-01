@@ -11,14 +11,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
@@ -42,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -63,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
@@ -73,8 +79,9 @@ import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import kotlin.math.roundToInt
 
 /**
- * Self-contained circular 3D frosted-glass sphere floating AI button designed for pure black AMOLED.
- * Keeps the exact screen position, free-drag behavior, and frosted menu click action.
+ * Self-contained Apple Music Mini-Player–inspired frosted-glass capsule AI button ("Ask AI")
+ * with a glowing dual-tone red & blue sparkle star whose light scatters through the dark glass.
+ * Preserves free-drag behavior, safe bounds clamping, and the frosted dropdown menu.
  */
 @Composable
 fun DraggableAiFloatingButton(
@@ -89,33 +96,39 @@ fun DraggableAiFloatingButton(
     val density = LocalDensity.current
     var menuExpanded by remember { mutableStateOf(false) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var pillSize by remember { mutableStateOf(IntSize.Zero) }
     var hasMoved by remember { mutableStateOf(false) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
 
-    val fabSizeDp = 60.dp
-    val fabSizePx = with(density) { fabSizeDp.toPx() }
+    val pillHeightDp = 50.dp
+    val orbSizeDp = 32.dp
+    val fallbackPillWidthPx = with(density) { 122.dp.toPx() }
+    val pillHeightPx = with(density) { pillHeightDp.toPx() }
     val defaultInsetRightPx = with(density) { 16.dp.toPx() }
     val defaultInsetBottomPx = with(density) { 104.dp.toPx() }
+    val capsuleShape = remember { RoundedCornerShape(50) }
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressedState = isPressed || isDragging
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !isDragging) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-        label = "aiSphereScale"
+        targetValue = if (isPressed && !isDragging) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        label = "aiPillScale"
     )
     val glowBoost by animateFloatAsState(
-        targetValue = if (pressedState) 1.55f else 1f,
+        targetValue = if (pressedState) 1.45f else 1f,
         animationSpec = tween(durationMillis = if (pressedState) 110 else 280),
-        label = "aiSphereGlowBoost"
+        label = "aiPillGlowBoost"
     )
 
-    val outerGlowBlue = Color(0xFF1E7BFF)
-    val rimBlue = Color(0xFF3DA0FF)
+    val glowBlue = Color(0xFF1E88FF)
+    val brightBlue = Color(0xFF5BB8FF)
+    val glowRed = Color(0xFFFA243C)
+    val brightRed = Color(0xFFFF4D6A)
 
     Box(
         modifier = modifier
@@ -124,8 +137,10 @@ fun DraggableAiFloatingButton(
             .onSizeChanged { containerSize = it }
     ) {
         if (containerSize.width > 0 && containerSize.height > 0) {
-            val maxXPx = (containerSize.width - fabSizePx).coerceAtLeast(0f)
-            val maxYPx = (containerSize.height - fabSizePx).coerceAtLeast(0f)
+            val effectivePillWidth = if (pillSize.width > 0) pillSize.width.toFloat() else fallbackPillWidthPx
+            val effectivePillHeight = if (pillSize.height > 0) pillSize.height.toFloat() else pillHeightPx
+            val maxXPx = (containerSize.width - effectivePillWidth).coerceAtLeast(0f)
+            val maxYPx = (containerSize.height - effectivePillHeight).coerceAtLeast(0f)
             val defaultX = (maxXPx - defaultInsetRightPx).coerceIn(0f, maxXPx)
             val defaultY = (maxYPx - defaultInsetBottomPx).coerceIn(0f, maxYPx)
 
@@ -155,229 +170,321 @@ fun DraggableAiFloatingButton(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(fabSizeDp)
+                        .onSizeChanged { pillSize = it }
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                         }
                         .drawBehind {
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val radius = size.minDimension / 2f
-                            val glowExtentPx = 18.dp.toPx() * (0.95f + 0.20f * (glowBoost - 1f))
-                            val glowRadius = radius + glowExtentPx
-                            val rimPeakAlpha = (0.34f * glowBoost).coerceAtMost(0.54f)
-                            val outerFadeAlpha = (0.12f * glowBoost).coerceAtMost(0.24f)
+                            val h = size.height
+                            val orbCenterX = 9.dp.toPx() + orbSizeDp.toPx() / 2f
+                            val haloBlueAlpha = (0.28f * glowBoost).coerceAtMost(0.46f)
+                            val haloRedAlpha = (0.26f * glowBoost).coerceAtMost(0.44f)
+                            val haloRadius = h * 0.96f
 
-                            // Subtle blue outer bloom concentrated around the circular edges
+                            // Soft dual-tone blue & crimson outer bloom cast behind the left glass edge
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.Transparent,
-                                        0.58f to outerGlowBlue.copy(alpha = outerFadeAlpha),
-                                        0.76f to outerGlowBlue.copy(alpha = rimPeakAlpha),
-                                        1.00f to Color.Transparent
+                                    colors = listOf(
+                                        glowBlue.copy(alpha = haloBlueAlpha),
+                                        glowBlue.copy(alpha = haloBlueAlpha * 0.35f),
+                                        Color.Transparent
                                     ),
-                                    center = center,
-                                    radius = glowRadius
+                                    center = Offset(orbCenterX - 5.dp.toPx(), h * 0.36f),
+                                    radius = haloRadius
                                 ),
-                                radius = glowRadius,
-                                center = center
+                                radius = haloRadius,
+                                center = Offset(orbCenterX - 5.dp.toPx(), h * 0.36f)
                             )
-
-                            // Soft blurred perimeter ring hugging the outer edge
-                            val ringBlurPx = 7.dp.toPx() * (0.95f + 0.15f * (glowBoost - 1f))
-                            val ringStrokePx = 3.dp.toPx()
-                            val ringAlpha = (0.50f * glowBoost).coerceAtMost(0.78f)
-                            drawIntoCanvas { canvas ->
-                                val ringPaint = Paint().asFrameworkPaint().apply {
-                                    isAntiAlias = true
-                                    style = android.graphics.Paint.Style.STROKE
-                                    strokeWidth = ringStrokePx
-                                    color = rimBlue.copy(alpha = ringAlpha).toArgb()
-                                    maskFilter = BlurMaskFilter(ringBlurPx, BlurMaskFilter.Blur.NORMAL)
-                                }
-                                canvas.nativeCanvas.drawCircle(
-                                    center.x,
-                                    center.y,
-                                    radius,
-                                    ringPaint
-                                )
-                            }
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        glowRed.copy(alpha = haloRedAlpha),
+                                        glowRed.copy(alpha = haloRedAlpha * 0.35f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(orbCenterX + 8.dp.toPx(), h * 0.66f),
+                                    radius = haloRadius * 0.95f
+                                ),
+                                radius = haloRadius * 0.95f,
+                                center = Offset(orbCenterX + 8.dp.toPx(), h * 0.66f)
+                            )
                         }
                         .shadow(
                             elevation = 14.dp,
-                            shape = CircleShape,
+                            shape = capsuleShape,
                             clip = false,
-                            ambientColor = outerGlowBlue.copy(alpha = 0.45f),
-                            spotColor = outerGlowBlue.copy(alpha = 0.65f)
+                            ambientColor = glowBlue.copy(alpha = 0.32f),
+                            spotColor = glowRed.copy(alpha = 0.34f)
                         )
                 ) {
                     Surface(
                         onClick = { menuExpanded = true },
                         interactionSource = interactionSource,
-                        modifier = Modifier.fillMaxSize(),
-                        shape = CircleShape,
+                        modifier = Modifier.height(pillHeightDp),
+                        shape = capsuleShape,
                         color = Color.Transparent,
                         shadowElevation = 0.dp,
                         tonalElevation = 0.dp
                     ) {
-                        Canvas(
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        ) {
-                            val w = size.width
-                            val h = size.height
-                            val center = Offset(w / 2f, h / 2f)
-                            val radius = size.minDimension / 2f
+                                .clip(capsuleShape)
+                                .drawBehind {
+                                    val w = size.width
+                                    val h = size.height
+                                    val corner = CornerRadius(h / 2f, h / 2f)
+                                    val orbCenterX = 9.dp.toPx() + orbSizeDp.toPx() / 2f
+                                    val rimWidthPx = 1.1.dp.toPx()
 
-                            // 1. Translucent smoked frosted-glass body (lets cards/content peek softly through)
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color(0x6B4B5668), // soft smoky frost sheen (~42% alpha)
-                                        0.56f to Color(0x7D1E232C), // smoked dark frosted glass (~49% alpha)
-                                        1.00f to Color(0xA30E1626)  // deeper slate-navy glass edge (~64% alpha)
-                                    ),
-                                    center = Offset(w * 0.34f, h * 0.28f),
-                                    radius = size.maxDimension * 0.78f
-                                ),
-                                radius = radius,
-                                center = center
-                            )
-
-                            // 2. Frosted milky glass diffusion wash across the lens
-                            drawCircle(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.14f),
-                                        Color(0xFF7CC0FF).copy(alpha = 0.05f),
-                                        Color.White.copy(alpha = 0.03f)
-                                    ),
-                                    startY = 0f,
-                                    endY = h
-                                ),
-                                radius = radius,
-                                center = center
-                            )
-
-                            // 3. Subtle inner blue edge-bleed refraction near the glass perimeter
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.Transparent,
-                                        0.64f to Color.Transparent,
-                                        0.89f to rimBlue.copy(alpha = 0.16f),
-                                        1.00f to outerGlowBlue.copy(alpha = 0.34f)
-                                    ),
-                                    center = center,
-                                    radius = radius
-                                ),
-                                radius = radius,
-                                center = center
-                            )
-
-                            // 4. Soft white elliptical specular highlight at top-left
-                            withTransform({
-                                rotate(degrees = -28f, pivot = Offset(w * 0.32f, h * 0.24f))
-                            }) {
-                                val hlWidth = w * 0.44f
-                                val hlHeight = h * 0.22f
-                                val hlTopLeft = Offset(w * 0.32f - hlWidth / 2f, h * 0.24f - hlHeight / 2f)
-                                drawOval(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.28f),
-                                            Color.White.copy(alpha = 0.09f),
-                                            Color.Transparent
+                                    // 1. Dark smoked translucent frosted-glass capsule base
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0xA6292E38), // smoky frosted highlight edge
+                                                Color(0xB315171D), // smoked glass core
+                                                Color(0xC70C0E13)  // deep translucent bottom
+                                            )
                                         ),
-                                        center = Offset(w * 0.32f, h * 0.24f),
-                                        radius = hlWidth * 0.55f
-                                    ),
-                                    topLeft = hlTopLeft,
-                                    size = Size(hlWidth, hlHeight)
+                                        cornerRadius = corner,
+                                        size = Size(w, h)
+                                    )
+
+                                    // 2. Internal red & blue light scatter diffusing through the frosted glass
+                                    val scatterBlueAlpha = (0.24f * glowBoost).coerceAtMost(0.40f)
+                                    val scatterRedAlpha = (0.22f * glowBoost).coerceAtMost(0.38f)
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                glowBlue.copy(alpha = scatterBlueAlpha),
+                                                glowBlue.copy(alpha = scatterBlueAlpha * 0.32f),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(orbCenterX - 4.dp.toPx(), h * 0.34f),
+                                            radius = h * 0.98f
+                                        ),
+                                        radius = h * 0.98f,
+                                        center = Offset(orbCenterX - 4.dp.toPx(), h * 0.34f)
+                                    )
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                glowRed.copy(alpha = scatterRedAlpha),
+                                                glowRed.copy(alpha = scatterRedAlpha * 0.30f),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(orbCenterX + 12.dp.toPx(), h * 0.68f),
+                                            radius = h * 1.05f
+                                        ),
+                                        radius = h * 1.05f,
+                                        center = Offset(orbCenterX + 12.dp.toPx(), h * 0.68f)
+                                    )
+
+                                    // 3. Soft milky frosted sheen over the upper half of the capsule
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.00f to Color.White.copy(alpha = 0.16f),
+                                                0.45f to Color.White.copy(alpha = 0.05f),
+                                                1.00f to Color.Transparent
+                                            ),
+                                            startY = 0f,
+                                            endY = h * 0.62f
+                                        ),
+                                        cornerRadius = corner,
+                                        size = Size(w, h)
+                                    )
+
+                                    // 4. Razor-thin optical glass rim: icy white top-left -> subtle blue/red refraction -> smoked silver bottom-right
+                                    drawRoundRect(
+                                        brush = Brush.linearGradient(
+                                            colorStops = arrayOf(
+                                                0.00f to Color.White.copy(alpha = 0.64f),
+                                                0.24f to brightBlue.copy(alpha = 0.42f),
+                                                0.54f to Color.White.copy(alpha = 0.24f),
+                                                0.80f to brightRed.copy(alpha = 0.28f),
+                                                1.00f to Color.White.copy(alpha = 0.20f)
+                                            ),
+                                            start = Offset.Zero,
+                                            end = Offset(w, h)
+                                        ),
+                                        topLeft = Offset(rimWidthPx / 2f, rimWidthPx / 2f),
+                                        size = Size(w - rimWidthPx, h - rimWidthPx),
+                                        cornerRadius = CornerRadius((h - rimWidthPx) / 2f, (h - rimWidthPx) / 2f),
+                                        style = Stroke(width = rimWidthPx)
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(start = 9.dp, end = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                // Left miniature frosted orb holding the glowing red & blue sparkle star
+                                Canvas(
+                                    modifier = Modifier
+                                        .size(orbSizeDp)
+                                        .clip(CircleShape)
+                                ) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val center = Offset(w / 2f, h / 2f)
+                                    val radius = size.minDimension / 2f
+
+                                    // Recessed translucent glass orb backdrop
+                                    drawCircle(
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(
+                                                glowBlue.copy(alpha = 0.26f),
+                                                Color(0x8A12151C),
+                                                glowRed.copy(alpha = 0.24f)
+                                            ),
+                                            start = Offset.Zero,
+                                            end = Offset(w, h)
+                                        ),
+                                        radius = radius,
+                                        center = center
+                                    )
+
+                                    // Curved top-left specular glass glint inside the orb
+                                    withTransform({
+                                        rotate(degrees = -28f, pivot = Offset(w * 0.30f, h * 0.24f))
+                                    }) {
+                                        val hlW = w * 0.50f
+                                        val hlH = h * 0.24f
+                                        drawOval(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.28f),
+                                                    Color.Transparent
+                                                ),
+                                                center = Offset(w * 0.30f, h * 0.24f),
+                                                radius = hlW * 0.55f
+                                            ),
+                                            topLeft = Offset(w * 0.30f - hlW / 2f, h * 0.24f - hlH / 2f),
+                                            size = Size(hlW, hlH)
+                                        )
+                                    }
+
+                                    // Dual-tone glowing red & blue sparkle stars
+                                    val mainCenter = Offset(w * 0.46f, h * 0.53f)
+                                    val mainRadius = w * 0.30f
+                                    val mainStar = buildFourPointSparklePath(
+                                        cx = mainCenter.x,
+                                        cy = mainCenter.y,
+                                        radius = mainRadius,
+                                        waistFactor = 0.24f
+                                    )
+
+                                    val miniCenter = Offset(w * 0.72f, h * 0.28f)
+                                    val miniRadius = w * 0.115f
+                                    val miniStar = buildFourPointSparklePath(
+                                        cx = miniCenter.x,
+                                        cy = miniCenter.y,
+                                        radius = miniRadius,
+                                        waistFactor = 0.26f
+                                    )
+
+                                    val starBlurPx = 4.5.dp.toPx() * (0.95f + 0.25f * (glowBoost - 1f))
+                                    val starGlowAlpha = (0.80f * glowBoost).coerceAtMost(0.98f)
+                                    val shiftPx = 1.6.dp.toPx()
+
+                                    drawIntoCanvas { canvas ->
+                                        val blueGlowPaint = Paint().asFrameworkPaint().apply {
+                                            isAntiAlias = true
+                                            color = glowBlue.copy(alpha = starGlowAlpha).toArgb()
+                                            maskFilter = BlurMaskFilter(starBlurPx, BlurMaskFilter.Blur.NORMAL)
+                                        }
+                                        val redGlowPaint = Paint().asFrameworkPaint().apply {
+                                            isAntiAlias = true
+                                            color = glowRed.copy(alpha = starGlowAlpha).toArgb()
+                                            maskFilter = BlurMaskFilter(starBlurPx, BlurMaskFilter.Blur.NORMAL)
+                                        }
+                                        val mainPath = mainStar.asAndroidPath()
+                                        val miniPath = miniStar.asAndroidPath()
+
+                                        canvas.nativeCanvas.save()
+                                        canvas.nativeCanvas.translate(-shiftPx, -shiftPx * 0.75f)
+                                        canvas.nativeCanvas.drawPath(mainPath, blueGlowPaint)
+                                        canvas.nativeCanvas.drawPath(miniPath, blueGlowPaint)
+                                        canvas.nativeCanvas.restore()
+
+                                        canvas.nativeCanvas.save()
+                                        canvas.nativeCanvas.translate(shiftPx, shiftPx * 0.75f)
+                                        canvas.nativeCanvas.drawPath(mainPath, redGlowPaint)
+                                        canvas.nativeCanvas.drawPath(miniPath, redGlowPaint)
+                                        canvas.nativeCanvas.restore()
+                                    }
+
+                                    // Luminous red -> white-lavender core -> blue gradient fill on the main star
+                                    drawPath(
+                                        path = mainStar,
+                                        brush = Brush.linearGradient(
+                                            colorStops = arrayOf(
+                                                0.00f to brightBlue,
+                                                0.28f to glowBlue,
+                                                0.50f to Color(0xFFF6EEFF),
+                                                0.74f to brightRed,
+                                                1.00f to glowRed
+                                            ),
+                                            start = Offset(mainCenter.x - mainRadius, mainCenter.y - mainRadius),
+                                            end = Offset(mainCenter.x + mainRadius, mainCenter.y + mainRadius)
+                                        )
+                                    )
+
+                                    // Soft white luminous core glint so the glass refraction sparkles
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.72f),
+                                                Color.Transparent
+                                            ),
+                                            center = mainCenter,
+                                            radius = mainRadius * 0.42f
+                                        ),
+                                        radius = mainRadius * 0.42f,
+                                        center = mainCenter
+                                    )
+
+                                    // Companion mini star in glowing red-to-blue tint
+                                    drawPath(
+                                        path = miniStar,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(Color(0xFFFFD6E0), brightRed, brightBlue),
+                                            start = Offset(miniCenter.x - miniRadius, miniCenter.y - miniRadius),
+                                            end = Offset(miniCenter.x + miniRadius, miniCenter.y + miniRadius)
+                                        )
+                                    )
+
+                                    // Crisp dual-tone optical rim hugging the orb
+                                    val orbRimPx = 0.95.dp.toPx()
+                                    drawCircle(
+                                        brush = Brush.linearGradient(
+                                            colorStops = arrayOf(
+                                                0.00f to brightBlue.copy(alpha = 0.78f),
+                                                0.48f to Color.White.copy(alpha = 0.46f),
+                                                1.00f to brightRed.copy(alpha = 0.78f)
+                                            ),
+                                            start = Offset.Zero,
+                                            end = Offset(w, h)
+                                        ),
+                                        radius = radius - orbRimPx / 2f,
+                                        center = center,
+                                        style = Stroke(width = orbRimPx)
+                                    )
+                                }
+
+                                Text(
+                                    text = "Ask AI",
+                                    color = AmoledTextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.1.sp,
+                                    maxLines = 1
                                 )
                             }
-
-                            // 5. Faint cool-blue inner reflection ellipse near the bottom rim
-                            val refWidth = w * 0.52f
-                            val refHeight = h * 0.16f
-                            val refCenter = Offset(w * 0.50f, h * 0.85f)
-                            drawOval(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        rimBlue.copy(alpha = 0.20f),
-                                        outerGlowBlue.copy(alpha = 0.08f),
-                                        Color.Transparent
-                                    ),
-                                    center = refCenter,
-                                    radius = refWidth * 0.55f
-                                ),
-                                topLeft = Offset(refCenter.x - refWidth / 2f, refCenter.y - refHeight / 2f),
-                                size = Size(refWidth, refHeight)
-                            )
-
-                            // 6. Four-point sparkle star + top-right mini sparkle + soft icy-blue aura
-                            val mainCenter = Offset(w * 0.47f, h * 0.52f)
-                            val mainRadius = w * 0.23f
-                            val mainStar = buildFourPointSparklePath(
-                                cx = mainCenter.x,
-                                cy = mainCenter.y,
-                                radius = mainRadius,
-                                waistFactor = 0.24f
-                            )
-
-                            val miniCenter = Offset(w * 0.69f, h * 0.31f)
-                            val miniRadius = w * 0.085f
-                            val miniStar = buildFourPointSparklePath(
-                                cx = miniCenter.x,
-                                cy = miniCenter.y,
-                                radius = miniRadius,
-                                waistFactor = 0.26f
-                            )
-
-                            val starBlurPx = 5.dp.toPx() * (0.95f + 0.25f * (glowBoost - 1f))
-                            val starGlowAlpha = (0.58f * glowBoost).coerceAtMost(0.86f)
-                            drawIntoCanvas { canvas ->
-                                val glowPaint = Paint().asFrameworkPaint().apply {
-                                    isAntiAlias = true
-                                    color = rimBlue.copy(alpha = starGlowAlpha).toArgb()
-                                    maskFilter = BlurMaskFilter(starBlurPx, BlurMaskFilter.Blur.NORMAL)
-                                }
-                                canvas.nativeCanvas.drawPath(mainStar.asAndroidPath(), glowPaint)
-                                canvas.nativeCanvas.drawPath(miniStar.asAndroidPath(), glowPaint)
-                            }
-
-                            val starGradient = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFF2F8FF), Color(0xFF9AD0FF)),
-                                startY = mainCenter.y - mainRadius,
-                                endY = mainCenter.y + mainRadius
-                            )
-                            drawPath(path = mainStar, brush = starGradient)
-
-                            val miniStarGradient = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFF2F8FF), Color(0xFF9AD0FF)),
-                                startY = miniCenter.y - miniRadius,
-                                endY = miniCenter.y + miniRadius
-                            )
-                            drawPath(path = miniStar, brush = miniStarGradient)
-
-                            // 7. Crisp frosted glass rim stroke: icy white top-left -> luminous #3DA0FF/#1E7BFF bottom-right
-                            val rimStrokePx = 1.4.dp.toPx()
-                            drawCircle(
-                                brush = Brush.linearGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.White.copy(alpha = 0.80f),
-                                        0.42f to Color(0xFF8CC8FF).copy(alpha = 0.68f),
-                                        1.00f to outerGlowBlue.copy(alpha = 0.84f)
-                                    ),
-                                    start = Offset.Zero,
-                                    end = Offset(w, h)
-                                ),
-                                radius = radius - rimStrokePx / 2f,
-                                center = center,
-                                style = Stroke(width = rimStrokePx)
-                            )
                         }
                     }
                 }

@@ -1,6 +1,7 @@
 package com.quantum_prof.vtscansuite.data.remote
 
 import com.quantum_prof.vtscansuite.BuildConfig
+import com.quantum_prof.vtscansuite.data.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -70,7 +71,7 @@ class GeminiReportAnalyzer @Inject constructor(
 
     suspend fun fetchAvailableModels(apiKey: String): Result<List<GeminiModelInfo>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val trimmedKey = apiKey.trim()
                 require(trimmedKey.isNotEmpty()) {
                     "Enter or save your Gemini API key first."
@@ -95,7 +96,7 @@ class GeminiReportAnalyzer @Inject constructor(
         }
 
         val startMs = System.currentTimeMillis()
-        val generationResult = runCatching {
+        val generationResult = runCatchingCancellable {
             generateWithRetryAndFallback(
                 apiKey = trimmedKey,
                 promptText = "Reply with exactly: OK",
@@ -105,7 +106,7 @@ class GeminiReportAnalyzer @Inject constructor(
             )
         }
 
-        val models = runCatching { fetchModelsBlocking(trimmedKey) }
+        val models = runCatchingCancellable { fetchModelsBlocking(trimmedKey) }
             .getOrElse { cachedModels }
 
         val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -144,7 +145,7 @@ class GeminiReportAnalyzer @Inject constructor(
         preferredModel: String = DEFAULT_MODEL,
         onStatusUpdate: (String) -> Unit = {}
     ): Result<GeminiAnalysisResult> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val trimmedKey = apiKey.trim()
             require(trimmedKey.isNotEmpty()) {
                 "Add your Gemini API key in Settings to run in-app AI analysis."
@@ -278,7 +279,7 @@ class GeminiReportAnalyzer @Inject constructor(
             // we can fall back to whatever models are currently active for this API key.
             if (!fetchedLiveCandidates) {
                 fetchedLiveCandidates = true
-                val liveModels = runCatching { fetchModelsBlocking(apiKey) }.getOrNull()
+                val liveModels = runCatchingCancellable { fetchModelsBlocking(apiKey) }.getOrNull()
                 if (!liveModels.isNullOrEmpty()) {
                     buildFallbackQueue(exclude = primary, fromModels = liveModels).forEach { id ->
                         if (id !in triedModels && id !in candidates) {

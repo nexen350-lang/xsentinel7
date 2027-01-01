@@ -1,0 +1,13 @@
+{
+  "name": "sentinel-preview-stub",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Lightweight isolated status preview server so web preview stays healthy for the native Android Sentinel project.",
+  "scripts": {
+    "dev": "node preview-server.mjs",
+    "build": "node -e \"console.log('Sentinel is a native Android app built with Gradle.')\"",
+    "start": "node preview-server.mjs"
+  },
+  "dependencies": {}
+}

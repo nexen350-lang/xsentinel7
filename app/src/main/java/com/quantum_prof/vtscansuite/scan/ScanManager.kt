@@ -12,6 +12,7 @@ import com.quantum_prof.vtscansuite.data.model.savedScanFrom
 import com.quantum_prof.vtscansuite.data.remote.RateLimitException
 import com.quantum_prof.vtscansuite.data.repository.PrefsRepository
 import com.quantum_prof.vtscansuite.data.repository.SavedScansRepository
+import com.quantum_prof.vtscansuite.data.util.runCatchingCancellable
 import com.quantum_prof.vtscansuite.domain.repository.ProgressCallback
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.repository.VirusTotalRepository
@@ -164,88 +165,74 @@ class ScanManager @Inject constructor(
 
     fun scanHash(hash: String): Boolean = start(hash.trim()) { onProgress, requireKey ->
         val normalized = hash.trim().lowercase()
-        val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
-        if (cached != null && !cached.isUrl && hasReportData(cached)) {
-            when (awaitCachedChoice(cached, normalized)) {
-                CachedScanChoice.OPEN_SAVED ->
-                    Result.success(ScanOutcome(cached.report, fromCache = true))
-                CachedScanChoice.RESCAN_LIVE -> {
-                    onProgress(ScanPhase.CHECKING, null)
-                    val key = requireKey()
-                    repository.getFileReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
-                }
-                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
-            }
-        } else {
+        executeWithCacheCheck(
+            displayLabel = normalized,
+            findCached = { savedScansRepository.findById(normalized)?.takeIf { !it.isUrl } },
+            onProgress = onProgress
+        ) {
             onProgress(ScanPhase.CHECKING, null)
-            val key = requireKey()
-            repository.getFileReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+            repository.getFileReport(requireKey(), normalized)
         }
     }
 
     fun scanIp(ip: String): Boolean = start(ip.trim()) { onProgress, requireKey ->
         val normalized = ip.trim()
-        val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
-        if (cached != null && hasReportData(cached)) {
-            when (awaitCachedChoice(cached, normalized)) {
-                CachedScanChoice.OPEN_SAVED ->
-                    Result.success(ScanOutcome(cached.report, fromCache = true))
-                CachedScanChoice.RESCAN_LIVE -> {
-                    onProgress(ScanPhase.CHECKING, null)
-                    val key = requireKey()
-                    repository.getIpReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
-                }
-                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
-            }
-        } else {
+        executeWithCacheCheck(
+            displayLabel = normalized,
+            findCached = { savedScansRepository.findById(normalized) },
+            onProgress = onProgress
+        ) {
             onProgress(ScanPhase.CHECKING, null)
-            val key = requireKey()
-            repository.getIpReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+            repository.getIpReport(requireKey(), normalized)
         }
     }
 
     fun scanDomain(domain: String): Boolean = start(domain.trim()) { onProgress, requireKey ->
         val normalized = domain.trim().lowercase()
-        val cached = runCatching { savedScansRepository.findById(normalized) }.getOrNull()
-        if (cached != null && hasReportData(cached)) {
-            when (awaitCachedChoice(cached, normalized)) {
-                CachedScanChoice.OPEN_SAVED ->
-                    Result.success(ScanOutcome(cached.report, fromCache = true))
-                CachedScanChoice.RESCAN_LIVE -> {
-                    onProgress(ScanPhase.CHECKING, null)
-                    val key = requireKey()
-                    repository.getDomainReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
-                }
-                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
-            }
-        } else {
+        executeWithCacheCheck(
+            displayLabel = normalized,
+            findCached = { savedScansRepository.findById(normalized) },
+            onProgress = onProgress
+        ) {
             onProgress(ScanPhase.CHECKING, null)
-            val key = requireKey()
-            repository.getDomainReport(key, normalized).map { ScanOutcome(it, fromCache = false) }
+            repository.getDomainReport(requireKey(), normalized)
         }
     }
 
     fun scanUrl(url: String): Boolean = start(url.trim()) { onProgress, requireKey ->
-        val variants = ScanTargetClassifier.urlVariants(url)
-        val cached = variants.firstNotNullOfOrNull { variant ->
-            runCatching {
-                savedScansRepository.findUrl(variant, ScanTargetClassifier.vtUrlId(variant))
-            }.getOrNull()
-        }
-        if (cached != null && hasReportData(cached)) {
-            when (awaitCachedChoice(cached, url.trim())) {
-                CachedScanChoice.OPEN_SAVED ->
-                    Result.success(ScanOutcome(cached.report, fromCache = true))
-                CachedScanChoice.RESCAN_LIVE -> {
-                    val key = requireKey()
-                    repository.scanUrl(key, url, onProgress).map { ScanOutcome(it, fromCache = false) }
+        val trimmed = url.trim()
+        val variants = ScanTargetClassifier.urlVariants(trimmed)
+        executeWithCacheCheck(
+            displayLabel = trimmed,
+            findCached = {
+                variants.firstNotNullOfOrNull { variant ->
+                    savedScansRepository.findUrl(variant, ScanTargetClassifier.vtUrlId(variant))
                 }
-                CachedScanChoice.CANCEL -> Result.failure(ScanCancelledException())
-            }
-        } else {
-            val key = requireKey()
-            repository.scanUrl(key, url, onProgress).map { ScanOutcome(it, fromCache = false) }
+            },
+            onProgress = onProgress
+        ) {
+            repository.scanUrl(requireKey(), url, onProgress)
         }
+    }
+
+    private suspend fun executeWithCacheCheck(
+        displayLabel: String,
+        findCached: suspend () -> SavedScan?,
+        onProgress: ProgressCallback,
+        runLive: suspend () -> Result<FileReportResponse>
+    ): Result<ScanOutcome> {
+        val cached = runCatchingCancellable { findCached() }.getOrNull()
+        if (cached != null && hasReportData(cached)) {
+            when (awaitCachedChoice(cached, displayLabel)) {
+                CachedScanChoice.OPEN_SAVED ->
+                    return Result.success(ScanOutcome(cached.report, fromCache = true))
+                CachedScanChoice.RESCAN_LIVE ->
+                    onProgress(ScanPhase.CHECKING, null)
+                CachedScanChoice.CANCEL ->
+                    return Result.failure(ScanCancelledException())
+            }
+        }
+        return runLive().map { ScanOutcome(it, fromCache = false) }
     }
 
     private fun hasReportData(saved: SavedScan): Boolean {
@@ -255,15 +242,14 @@ class ScanManager @Inject constructor(
 
     fun scanApp(apkFile: File, name: String, isSystemApp: Boolean = false): Boolean = start(name) { onProgress, requireKey ->
         val subject = if (isSystemApp) UploadSubject.SYSTEM_APP else UploadSubject.INSTALLED_APP
-        analyzeFile(apkFile, subject, onProgress, deleteAfter = false, requireKey = requireKey)
+        analyzeFile(apkFile, subject, onProgress, requireKey = requireKey)
     }
 
     fun scanUri(uri: Uri): Boolean {
-        val name = queryDisplayName(uri) ?: "file"
+        val meta = queryUriMetadata(uri)
+        val name = meta.displayName ?: "file"
         return start(name) { onProgress, requireKey ->
-            onProgress(ScanPhase.CHECKING, null)
-            val temp = copyToCache(uri, name)
-            analyzeFile(temp, UploadSubject.PICKED_FILE, onProgress, deleteAfter = true, requireKey = requireKey)
+            analyzeUri(uri, name, meta.sizeBytes, onProgress, requireKey)
         }
     }
 
@@ -320,65 +306,103 @@ class ScanManager @Inject constructor(
     }
 
     /**
-     * Erst den lokalen SavedScans-Cache prüfen, dann den Hash nachschlagen:
-     *
-     * - Bereits gespeicherter Bericht mit gleichem SHA-256 → sofort anzeigen (0 API-Anfragen).
-     * - Bericht bei VirusTotal vorhanden → anzeigen, die Datei bleibt auf dem Gerät.
-     * - Verifizierte 404-Antwort → VirusTotal kennt die Datei nicht. Erst **nachfragen**,
-     *   dann hochladen.
+     * Checks local SavedScans first, then VirusTotal by SHA-256 hash.
+     * Picked URIs are hashed directly from ContentResolver and only copied to cache if an upload
+     * is actually required and approved.
      */
+    private suspend fun analyzeUri(
+        uri: Uri,
+        displayName: String,
+        sizeBytes: Long,
+        onProgress: ProgressCallback,
+        requireKey: suspend () -> String
+    ): Result<ScanOutcome> {
+        onProgress(ScanPhase.CHECKING, null)
+        val hash = context.contentResolver.openInputStream(uri)?.use { stream ->
+            hashFileUseCase(stream)
+        } ?: return Result.failure(IllegalStateException("Unable to read the selected file."))
+
+        return lookupAndMaybeUpload(
+            hash = hash,
+            displayLabel = currentLabel.ifBlank { displayName },
+            sizeBytes = sizeBytes,
+            subject = UploadSubject.PICKED_FILE,
+            onProgress = onProgress,
+            requireKey = requireKey,
+            provideFileForUpload = { copyToCache(uri, displayName) },
+            deleteProvidedFile = true
+        )
+    }
+
     private suspend fun analyzeFile(
         file: File,
         subject: UploadSubject,
         onProgress: ProgressCallback,
-        deleteAfter: Boolean,
         requireKey: suspend () -> String
     ): Result<ScanOutcome> {
-        return try {
-            onProgress(ScanPhase.CHECKING, null)
-            val hash = hashFileUseCase(file)
-            val cached = runCatching { savedScansRepository.findById(hash) }.getOrNull()
-            if (cached != null && !cached.isUrl && hasReportData(cached)) {
-                when (awaitCachedChoice(cached, currentLabel.ifBlank { cached.label })) {
-                    CachedScanChoice.OPEN_SAVED ->
-                        return Result.success(ScanOutcome(cached.report, fromCache = true))
-                    CachedScanChoice.CANCEL ->
-                        return Result.failure(ScanCancelledException())
-                    CachedScanChoice.RESCAN_LIVE -> Unit
-                }
+        onProgress(ScanPhase.CHECKING, null)
+        val hash = hashFileUseCase(file)
+        return lookupAndMaybeUpload(
+            hash = hash,
+            displayLabel = currentLabel.ifBlank { file.name },
+            sizeBytes = file.length(),
+            subject = subject,
+            onProgress = onProgress,
+            requireKey = requireKey,
+            provideFileForUpload = { file },
+            deleteProvidedFile = false
+        )
+    }
+
+    private suspend fun lookupAndMaybeUpload(
+        hash: String,
+        displayLabel: String,
+        sizeBytes: Long,
+        subject: UploadSubject,
+        onProgress: ProgressCallback,
+        requireKey: suspend () -> String,
+        provideFileForUpload: () -> File,
+        deleteProvidedFile: Boolean
+    ): Result<ScanOutcome> {
+        val cached = runCatchingCancellable { savedScansRepository.findById(hash) }.getOrNull()
+        if (cached != null && !cached.isUrl && hasReportData(cached)) {
+            when (awaitCachedChoice(cached, displayLabel.ifBlank { cached.label })) {
+                CachedScanChoice.OPEN_SAVED ->
+                    return Result.success(ScanOutcome(cached.report, fromCache = true))
+                CachedScanChoice.CANCEL ->
+                    return Result.failure(ScanCancelledException())
+                CachedScanChoice.RESCAN_LIVE -> Unit
             }
+        }
 
-            val key = requireKey()
-            val lookup = repository.getFileReport(key, hash)
-            val known = lookup.getOrNull()
-            val error = lookup.exceptionOrNull()
-            when {
-                // Bekannte Datei mit Ergebnissen: nichts verlässt das Gerät.
-                known != null && known.data.attributes.lastAnalysisResults.isNotEmpty() ->
-                    Result.success(ScanOutcome(known, fromCache = false))
+        val key = requireKey()
+        val lookup = repository.getFileReport(key, hash)
+        val known = lookup.getOrNull()
+        val error = lookup.exceptionOrNull()
+        return when {
+            known != null && known.data.attributes.lastAnalysisResults.isNotEmpty() ->
+                Result.success(ScanOutcome(known, fromCache = false))
 
-                // Fehlschlag, der *kein* verifiziertes "unbekannt" ist: niemals hochladen.
-                error != null && !UploadGate.isVerifiedUnknown(error) ->
-                    Result.failure(lookupFailure(error))
+            error != null && !UploadGate.isVerifiedUnknown(error) ->
+                Result.failure(lookupFailure(error))
 
-                // System-APKs verlassen das Gerät nie, auch nicht auf Wunsch.
-                subject == UploadSubject.SYSTEM_APP ->
-                    Result.failure(SystemAppUploadRefusedException())
+            subject == UploadSubject.SYSTEM_APP ->
+                Result.failure(SystemAppUploadRefusedException())
 
-                // Unbekannt (404) oder Eintrag ohne Engine-Ergebnisse: nur ein Upload bringt
-                // ein Ergebnis. Zurückfragen, sofern der Nutzer das nicht abgeschaltet hat.
-                else -> {
-                    val mustAsk = prefs.askBeforeUploadFlow.first()
-                    if (mustAsk && !awaitUploadConsent(file, subject)) {
-                        Result.failure(UploadDeclinedException())
-                    } else {
-                        repository.uploadFile(key, file, knownHash = hash, onProgress = onProgress)
+            else -> {
+                val mustAsk = prefs.askBeforeUploadFlow.first()
+                if (mustAsk && !awaitUploadConsent(displayLabel, sizeBytes, subject)) {
+                    Result.failure(UploadDeclinedException())
+                } else {
+                    val fileToUpload = provideFileForUpload()
+                    try {
+                        repository.uploadFile(key, fileToUpload, knownHash = hash, onProgress = onProgress)
                             .map { ScanOutcome(it, fromCache = false) }
+                    } finally {
+                        if (deleteProvidedFile) runCatching { fileToUpload.delete() }
                     }
                 }
             }
-        } finally {
-            if (deleteAfter) runCatching { file.delete() }
         }
     }
 
@@ -391,22 +415,23 @@ class ScanManager @Inject constructor(
     }
 
     /**
-     * Hält den Scan an und fragt die Zustimmung für genau diesen Upload ab. Kein erneuter
-     * Lookup, der Scan wartet einfach an dieser Stelle.
+     * Pauses the scan and asks for upload consent for this specific file.
      */
-    private suspend fun awaitUploadConsent(file: File, subject: UploadSubject): Boolean {
+    private suspend fun awaitUploadConsent(
+        label: String,
+        sizeBytes: Long,
+        subject: UploadSubject
+    ): Boolean {
         val decision = CompletableDeferred<Boolean>()
         uploadDecision = decision
         _state.value = ScanState.UploadConsent(
-            label = currentLabel.ifBlank { file.name },
-            sizeBytes = file.length(),
+            label = label,
+            sizeBytes = sizeBytes,
             subject = subject
         )
         return try {
             val granted = decision.await()
             if (granted) {
-                // Sofort zurück in den Laufzustand: das Hashen einer großen APK dauert,
-                // und so lange soll der Dialog nicht stehen bleiben.
                 _state.value = ScanState.Running(
                     ScanPhase.UPLOADING, 0f, System.currentTimeMillis(), currentLabel
                 )
@@ -464,7 +489,7 @@ class ScanManager @Inject constructor(
                 _state.value = ScanState.Running(phase, progress, started, label)
             }
 
-            val result = runCatching { block(onProgress, requireKey) }.getOrElse { Result.failure(it) }
+            val result = runCatchingCancellable { block(onProgress, requireKey) }.getOrElse { Result.failure(it) }
             _state.value = result.fold(
                 onSuccess = { outcome ->
                     if (outcome.fromCache) {
@@ -473,7 +498,7 @@ class ScanManager @Inject constructor(
                         val key = resolvedKey
                         val enriched = if (!key.isNullOrBlank()) {
                             onProgress(ScanPhase.FETCHING, null)
-                            runCatching { repository.enrichReport(key, outcome.report) }.getOrDefault(outcome.report)
+                            runCatchingCancellable { repository.enrichReport(key, outcome.report) }.getOrDefault(outcome.report)
                         } else {
                             outcome.report
                         }
@@ -530,20 +555,29 @@ class ScanManager @Inject constructor(
         }
     }
 
-    // -------- Datei-Hilfsfunktionen --------
-    private fun queryDisplayName(uri: Uri): String? {
+    private data class UriMetadata(val displayName: String?, val sizeBytes: Long)
+
+    // -------- File helper functions --------
+    private fun queryUriMetadata(uri: Uri): UriMetadata {
         var name: String? = null
+        var sizeBytes = 0L
         if (uri.scheme == "content") {
             runCatching {
                 context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
-                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx != -1) name = cursor.getString(idx)
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx != -1 && !cursor.isNull(nameIdx)) {
+                            name = cursor.getString(nameIdx)
+                        }
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx != -1 && !cursor.isNull(sizeIdx)) {
+                            sizeBytes = cursor.getLong(sizeIdx).coerceAtLeast(0L)
+                        }
                     }
                 }
             }
         }
-        return name ?: uri.lastPathSegment
+        return UriMetadata(displayName = name ?: uri.lastPathSegment, sizeBytes = sizeBytes)
     }
 
     /**

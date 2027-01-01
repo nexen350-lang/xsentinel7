@@ -8,10 +8,12 @@ import com.quantum_prof.vtscansuite.data.remote.RateLimitException
 import com.quantum_prof.vtscansuite.data.remote.VTScanApiService
 import com.quantum_prof.vtscansuite.data.remote.VtApiKeyGuard
 import com.quantum_prof.vtscansuite.data.remote.VtHttpException
+import com.quantum_prof.vtscansuite.data.util.runCatchingCancellable
 import com.quantum_prof.vtscansuite.domain.repository.ProgressCallback
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.repository.VirusTotalRepository
 import com.quantum_prof.vtscansuite.scan.ScanTargetClassifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -46,6 +48,8 @@ class VirusTotalRepositoryImpl @Inject constructor(
             } else {
                 Result.failure(httpError(response.code(), "API error"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -59,6 +63,8 @@ class VirusTotalRepositoryImpl @Inject constructor(
             } else {
                 Result.failure(httpError(response.code(), "API error"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -72,6 +78,8 @@ class VirusTotalRepositoryImpl @Inject constructor(
             } else {
                 Result.failure(httpError(response.code(), "API error"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -85,6 +93,8 @@ class VirusTotalRepositoryImpl @Inject constructor(
             } else {
                 Result.failure(httpError(response.code(), "API error"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -114,7 +124,7 @@ class VirusTotalRepositoryImpl @Inject constructor(
         }
 
         if (!isUrl && !isIp && !isDomain && merged.behaviourSummary.isNullOrEmpty()) {
-            val behaviour = runCatching { api.getFileBehaviourSummary(apiKey, id) }.getOrNull()
+            val behaviour = runCatchingCancellable { api.getFileBehaviourSummary(apiKey, id) }.getOrNull()
             val summaryObj = if (behaviour?.isSuccessful == true) behaviour.body()?.data else null
             if (summaryObj != null && summaryObj.isNotEmpty()) {
                 merged = merged.copy(behaviourSummary = summaryObj)
@@ -135,7 +145,7 @@ class VirusTotalRepositoryImpl @Inject constructor(
             "domain" -> DOMAIN_REL_FULL
             else -> FILE_REL_FULL
         }
-        val first = runCatching {
+        val first = runCatchingCancellable {
             when (type) {
                 "url" -> api.getUrlReport(apiKey, id, fullList)
                 "ip_address" -> api.getIpReport(apiKey, id, fullList)
@@ -153,7 +163,7 @@ class VirusTotalRepositoryImpl @Inject constructor(
                 "domain" -> DOMAIN_REL_BASIC
                 else -> FILE_REL_BASIC
             }
-            val fallback = runCatching {
+            val fallback = runCatchingCancellable {
                 when (type) {
                     "url" -> api.getUrlReport(apiKey, id, basicList)
                     "ip_address" -> api.getIpReport(apiKey, id, basicList)
@@ -236,6 +246,8 @@ class VirusTotalRepositoryImpl @Inject constructor(
             } else {
                 Result.failure(httpError(uploadResponse.code(), "Upload error"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -252,7 +264,7 @@ class VirusTotalRepositoryImpl @Inject constructor(
 
             // 1. Schnellpfad: bereits bekannte (und analysierte) URL direkt abrufen
             onProgress(ScanPhase.CHECKING, null)
-            val cached = runCatching { api.getUrlReport(apiKey, precomputedId) }.getOrNull()
+            val cached = runCatchingCancellable { api.getUrlReport(apiKey, precomputedId) }.getOrNull()
             if (cached?.isSuccessful == true && cached.body().isPopulated()) {
                 return Result.success(cached.body()!!)
             }
@@ -272,6 +284,8 @@ class VirusTotalRepositoryImpl @Inject constructor(
             onProgress(ScanPhase.FETCHING, null)
             val finalId = urlInfoId ?: precomputedId
             fetchPopulatedReport(apiKey, finalId, isUrl = true, onProgress)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -294,7 +308,7 @@ class VirusTotalRepositoryImpl @Inject constructor(
         while (System.currentTimeMillis() < deadline) {
             onProgress(ScanPhase.ANALYZING, null)
             delay(schedule.nextDelayMs().milliseconds)
-            val response = runCatching { api.getAnalysisReport(apiKey, analysisId) }.getOrNull()
+            val response = runCatchingCancellable { api.getAnalysisReport(apiKey, analysisId) }.getOrNull()
                 ?: continue
             if (response.code() == 429) {
                 // Rate-Limit: nicht sofort erneut fragen.
