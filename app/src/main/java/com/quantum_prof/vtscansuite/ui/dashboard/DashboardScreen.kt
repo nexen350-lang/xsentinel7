@@ -124,6 +124,7 @@ enum class DashboardSubScreen {
     CustomFileScan,
     InstalledApps,
     OfflineTools,
+    WebsiteTrustCheck,
     SavedScans,
     Settings
 }
@@ -270,6 +271,7 @@ fun DashboardScreen(
                                 DashboardSubScreen.CustomFileScan -> "File Scanner"
                                 DashboardSubScreen.InstalledApps -> "App Scanner"
                                 DashboardSubScreen.OfflineTools -> activeOfflineTool.title
+                                DashboardSubScreen.WebsiteTrustCheck -> "Website Trust Check"
                                 DashboardSubScreen.SavedScans -> "History"
                                 DashboardSubScreen.Settings -> "Settings"
                             },
@@ -402,6 +404,9 @@ fun DashboardScreen(
                         loadIcon = loadIcon,
                         activeTool = activeOfflineTool,
                         onSelectTool = { activeOfflineTool = it }
+                    )
+                    DashboardSubScreen.WebsiteTrustCheck -> WebsiteTrustCheckScreen(
+                        onScanWithVirusTotal = { onManualScan(it) }
                     )
                     DashboardSubScreen.SavedScans -> SavedScansScreen(
                         savedScans = savedScans,
@@ -962,6 +967,55 @@ fun HomeScreen(
                         .weight(1f)
                         .fillMaxHeight()
                 )
+            }
+
+            Card(
+                onClick = { onNavigateTo(DashboardSubScreen.WebsiteTrustCheck) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedGlass(shape = VetoShapes.Card),
+                shape = VetoShapes.Card,
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AppleCircleIconBadge(
+                        icon = AppleIcons.Globe,
+                        iconTint = Color(0xFF64D2FF),
+                        containerColor = Color(0xFF0A2C38),
+                        size = 44.dp,
+                        iconSize = 22.dp
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Website Trust Check",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AmoledTextPrimary
+                        )
+                        Text(
+                            text = "Domain age, DNS, SSL, redirects & NextDNS advice · No API key",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmoledTextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = AppleIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = AmoledChevron,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 

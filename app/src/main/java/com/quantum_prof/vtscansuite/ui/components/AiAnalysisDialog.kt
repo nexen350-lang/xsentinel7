@@ -374,7 +374,7 @@ fun AiAnalysisDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color(0x990A0B0F))
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val copyBorder by animateColorAsState(
@@ -386,25 +386,38 @@ fun AiAnalysisDialog(
                                 icon = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                                 contentColor = if (copied) AppleGreen else AppleBlue,
                                 borderColor = copyBorder,
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 12.dp,
+                                fontSize = 13.5.sp,
+                                iconSize = 15.dp,
+                                iconSpacing = 5.dp,
                                 onClick = {
                                     copied = true
                                     onCopyAnalysis(state.analysis)
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.95f)
                             )
                             FlatOutlinedButton(
                                 text = "Refresh",
                                 icon = Icons.Default.Refresh,
                                 contentColor = Color(0xFF9CD2FF),
                                 borderColor = AmoledDivider,
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 12.dp,
+                                fontSize = 13.5.sp,
+                                iconSize = 15.dp,
+                                iconSpacing = 5.dp,
                                 onClick = onReanalyze,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1.15f)
                             )
                             FlatButton(
                                 text = "Done",
                                 onClick = onDismiss,
                                 containerColor = AppleBlue,
-                                modifier = Modifier.weight(0.9f)
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 12.dp,
+                                fontSize = 13.5.sp,
+                                modifier = Modifier.weight(0.85f)
                             )
                         }
                     }

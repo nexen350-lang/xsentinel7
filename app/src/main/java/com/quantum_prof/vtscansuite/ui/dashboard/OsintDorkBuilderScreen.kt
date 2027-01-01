@@ -997,6 +997,9 @@ private fun CompactTagClickable(label: String, color: Color, onClick: () -> Unit
         color = color,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.14f))

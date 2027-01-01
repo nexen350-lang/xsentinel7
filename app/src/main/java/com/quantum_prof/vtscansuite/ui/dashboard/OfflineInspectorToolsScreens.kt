@@ -454,8 +454,11 @@ internal fun OfflineUrlInspectorScreen() {
                         icon = Icons.Default.ContentCopy,
                         contentColor = AppleGreen,
                         borderColor = AppleGreen.copy(alpha = 0.45f),
+                        horizontalPadding = 10.dp,
+                        fontSize = 13.5.sp,
+                        iconSize = 15.dp,
                         onClick = { copyOfflineText(context, "Clean URL", info.cleanedUrl, "Clean URL copied") },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.95f)
                     )
                     if (info.defangedUrl.isNotBlank()) {
                         FlatOutlinedButton(
@@ -463,8 +466,11 @@ internal fun OfflineUrlInspectorScreen() {
                             icon = Icons.Default.ContentCopy,
                             contentColor = AppleBlue,
                             borderColor = AppleBlue.copy(alpha = 0.45f),
+                            horizontalPadding = 10.dp,
+                            fontSize = 13.5.sp,
+                            iconSize = 15.dp,
                             onClick = { copyOfflineText(context, "Defanged URL", info.defangedUrl, "Defanged URL copied") },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1.1f)
                         )
                     }
                 }

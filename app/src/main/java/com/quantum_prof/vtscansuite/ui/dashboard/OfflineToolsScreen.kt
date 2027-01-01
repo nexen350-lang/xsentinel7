@@ -18,9 +18,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -190,63 +192,93 @@ private fun OfflineToolsHub(
             .padding(top = 8.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedGlass(shape = VetoShapes.HeroCard)
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OfflineToolListRow(
+            OfflineToolGridCard(
                 title = "Tracker Detector",
-                subtitle = "66+ SDK signatures, split APKs & privacy score",
+                subtitle = "66+ SDK signatures & privacy score",
                 icon = AppleIcons.Radar,
-                iconTint = AmoledTextPrimary,
-                circleColor = AppleOrange,
-                onClick = { onOpenTool(OfflineTool.TrackerDetector) }
+                iconTint = AppleOrange,
+                iconTileColor = TintOrange,
+                onClick = { onOpenTool(OfflineTool.TrackerDetector) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
-            InsetRowDivider()
-            OfflineToolListRow(
+            OfflineToolGridCard(
                 title = "Exported Components",
-                subtitle = "Risk audit, filters & copyable adb commands",
+                subtitle = "Risk audit & adb commands",
                 icon = AppleIcons.LockOpen,
-                iconTint = AmoledTextPrimary,
-                circleColor = AppleRed,
-                onClick = { onOpenTool(OfflineTool.ExportedComponents) }
+                iconTint = AppleRed,
+                iconTileColor = TintRed,
+                onClick = { onOpenTool(OfflineTool.ExportedComponents) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
-            InsetRowDivider()
-            OfflineToolListRow(
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OfflineToolGridCard(
                 title = "URL Inspector",
-                subtitle = "Defang, JWT decode, redirects & cleaner",
+                subtitle = "Defang, JWT decode & cleaner",
                 icon = AppleIcons.Link,
-                iconTint = AmoledTextPrimary,
-                circleColor = AppleBlue,
-                onClick = { onOpenTool(OfflineTool.UrlInspector) }
+                iconTint = AppleBlue,
+                iconTileColor = Color(0xFF0A2440),
+                onClick = { onOpenTool(OfflineTool.UrlInspector) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
-            InsetRowDivider()
-            OfflineToolListRow(
+            OfflineToolGridCard(
                 title = "File Type Detector",
-                subtitle = "Magic bytes, entropy, ZIP peek & hashes",
+                subtitle = "Magic bytes, entropy & ZIP peek",
                 icon = AppleIcons.DocSearch,
-                iconTint = AmoledTextPrimary,
-                circleColor = AppleGreen,
-                onClick = { onOpenTool(OfflineTool.FileTypeDetector) }
+                iconTint = AppleGreen,
+                iconTileColor = TintGreen,
+                onClick = { onOpenTool(OfflineTool.FileTypeDetector) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
-            InsetRowDivider()
-            OfflineToolListRow(
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OfflineToolGridCard(
                 title = "OSINT Dork Builder",
-                subtitle = "8 engines, operators, bookmarks & exports",
+                subtitle = "8 engines, operators & bookmarks",
                 icon = AppleIcons.Search,
-                iconTint = AmoledTextPrimary,
-                circleColor = Color(0xFF5E5CE6),
-                onClick = { onOpenTool(OfflineTool.OsintDorkBuilder) }
+                iconTint = Color(0xFF8E8CFF),
+                iconTileColor = Color(0xFF1E1D44),
+                onClick = { onOpenTool(OfflineTool.OsintDorkBuilder) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
-            InsetRowDivider()
-            OfflineToolListRow(
+            OfflineToolGridCard(
                 title = "APK Extractor",
-                subtitle = "Certs, hashes, split bundles & batch export",
+                subtitle = "Certs, hashes & split bundles",
                 icon = AppleIcons.ArchiveBox,
-                iconTint = AmoledTextPrimary,
-                circleColor = ApplePurple,
-                onClick = { onOpenTool(OfflineTool.ApkExtractor) }
+                iconTint = ApplePurple,
+                iconTileColor = Color(0xFF2A1538),
+                onClick = { onOpenTool(OfflineTool.ApkExtractor) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
         }
 
@@ -254,79 +286,61 @@ private fun OfflineToolsHub(
             text = "All checks run locally on your device. No internet connection or VirusTotal API quota is used.",
             color = AmoledTextSecondary,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
 }
 
 @Composable
-private fun InsetRowDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 68.dp)
-            .height(0.5.dp)
-            .background(Color.White.copy(alpha = 0.09f))
-    )
-}
-
-@Composable
-private fun OfflineToolListRow(
+private fun OfflineToolGridCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
     iconTint: Color,
-    circleColor: Color,
-    onClick: () -> Unit
+    iconTileColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val scale = pressScaleState(interaction, scaleDown = 0.985f)
+    val scale = pressScaleState(interaction, scaleDown = 0.96f)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
+    Column(
+        modifier = modifier
             .scaleOnPress(scale)
+            .frostedGlass(shape = VetoShapes.Card)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         AppleCircleIconBadge(
             icon = icon,
             iconTint = iconTint,
-            containerColor = circleColor,
-            size = 38.dp,
-            iconSize = 20.dp,
-            borderColor = Color.White.copy(alpha = 0.16f)
+            containerColor = iconTileColor,
+            size = 44.dp,
+            iconSize = 22.dp
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+        Spacer(modifier = Modifier.height(18.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = title,
                 color = AmoledTextPrimary,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 color = AmoledTextSecondary,
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(
-            imageVector = AppleIcons.ChevronRight,
-            contentDescription = null,
-            tint = AmoledChevron,
-            modifier = Modifier.size(18.dp)
-        )
     }
 }
 
@@ -1608,7 +1622,9 @@ internal fun FilterPill(
             color = textColor,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1661,6 +1677,9 @@ internal fun CompactTag(label: String, color: Color) {
         color = color,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.14f))

@@ -136,6 +136,17 @@ object OfflinePreferencesStore {
         prefs(context).edit().remove("url_recents").apply()
     }
 
+    // ---- Website Trust Check ----
+    fun loadRecentTrustDomains(context: Context): List<String> =
+        readStringList(context, "trust_recent_domains")
+
+    fun pushRecentTrustDomain(context: Context, domainOrUrl: String): List<String> =
+        pushStringList(context, "trust_recent_domains", domainOrUrl.trim(), 12)
+
+    fun clearRecentTrustDomains(context: Context) {
+        prefs(context).edit().remove("trust_recent_domains").apply()
+    }
+
     // ---- File Type Detector ----
     fun loadFileTypeSettings(context: Context): FileTypeToolSettings {
         val p = prefs(context)

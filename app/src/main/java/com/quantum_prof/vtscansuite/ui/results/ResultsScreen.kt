@@ -1054,7 +1054,10 @@ private fun SegmentOption(
             text = label,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            color = if (selected) AmoledTextPrimary else AmoledTextSecondary
+            color = if (selected) AmoledTextPrimary else AmoledTextSecondary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

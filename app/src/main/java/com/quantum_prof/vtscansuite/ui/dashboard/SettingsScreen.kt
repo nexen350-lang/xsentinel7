@@ -477,18 +477,20 @@ fun SettingsScreen(
                     FlatOutlinedButton(
                         text = "Get Gemini key",
                         icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        horizontalPadding = 12.dp,
                         onClick = { openUrl(context, "https://aistudio.google.com/apikey") },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1.25f)
                     )
                     FlatButton(
                         text = "Save",
                         icon = Icons.Default.Done,
+                        horizontalPadding = 12.dp,
                         enabled = geminiKeyInput.isNotBlank(),
                         onClick = {
                             onSaveGeminiApiKey(geminiKeyInput)
                             geminiKeyInput = ""
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.75f)
                     )
                 }
 
@@ -847,16 +849,24 @@ fun SettingsScreen(
                 ) {
                     TextButton(
                         onClick = onResetAiPrompt,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.95f)
                     ) {
-                        Text("Reset default", color = AmoledTextSecondary, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Reset default",
+                            color = AmoledTextSecondary,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     FlatButton(
                         text = "Save prompt",
                         icon = Icons.Default.Done,
+                        horizontalPadding = 12.dp,
                         enabled = promptDraft.isNotBlank() && promptDraft.trim() != aiPrompt.trim(),
                         onClick = { onSetAiPrompt(promptDraft) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1.05f)
                     )
                 }
             }

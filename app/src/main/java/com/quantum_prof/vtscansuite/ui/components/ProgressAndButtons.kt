@@ -42,7 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
@@ -131,7 +133,12 @@ fun FlatButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     containerColor: Color = AppleBlue,
-    contentColor: Color = AmoledTextPrimary
+    contentColor: Color = AmoledTextPrimary,
+    horizontalPadding: Dp = 16.dp,
+    verticalPadding: Dp = 14.dp,
+    fontSize: TextUnit = 15.sp,
+    iconSize: Dp = 17.dp,
+    iconSpacing: Dp = 6.dp
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -161,15 +168,23 @@ fun FlatButton(
             ) {
                 onClick()
             }
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(iconSize))
+                Spacer(Modifier.width(iconSpacing))
             }
-            Text(text, color = effectiveContent, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+            Text(
+                text = text,
+                color = effectiveContent,
+                fontWeight = FontWeight.Medium,
+                fontSize = fontSize,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -185,7 +200,12 @@ fun FlatOutlinedButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     contentColor: Color = AppleBlue,
-    borderColor: Color = AmoledDivider
+    borderColor: Color = AmoledDivider,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 13.dp,
+    fontSize: TextUnit = 14.sp,
+    iconSize: Dp = 17.dp,
+    iconSpacing: Dp = 6.dp
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -214,15 +234,23 @@ fun FlatOutlinedButton(
             ) {
                 onClick()
             }
-            .padding(horizontal = 20.dp, vertical = 15.dp),
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Icon(icon, contentDescription = null, tint = effectiveContent, modifier = Modifier.size(iconSize))
+                Spacer(Modifier.width(iconSpacing))
             }
-            Text(text, color = effectiveContent, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            Text(
+                text = text,
+                color = effectiveContent,
+                fontWeight = FontWeight.Medium,
+                fontSize = fontSize,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
