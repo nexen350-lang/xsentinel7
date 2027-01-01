@@ -1,0 +1,439 @@
+package com.quantum_prof.vtscansuite.offline
+
+import java.util.Locale
+
+enum class FileVerdict(val label: String) {
+    MATCH("Matches extension"),
+    NO_EXTENSION("No extension to compare"),
+    MISMATCH("Extension mismatch"),
+    SPOOFED("Possible disguised file")
+}
+
+data class DetectedFormat(
+    val shortName: String,
+    val description: String,
+    val mimeType: String,
+    val expectedExtensions: Set<String>,
+    val category: String,
+    val isExecutableOrRisky: Boolean = false
+)
+
+data class FileTypeInspection(
+    val fileName: String,
+    val claimedExtension: String?,
+    val fileSizeBytes: Long,
+    val detected: DetectedFormat,
+    val verdict: FileVerdict,
+    val warnings: List<String>,
+    val hexDump: String,
+    val isZipContainer: Boolean
+)
+
+/**
+ * Pure JVM magic-byte file type detector with ZIP subtype inspection (APK/JAR/Office/EPUB),
+ * extension mismatch warnings, double-extension detection, and RTL/zero-width spoof checks.
+ */
+object OfflineFileTypeDetector {
+
+    private val BIDI_AND_INVISIBLE_CHARS = setOf(
+        '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', // LRE, RLE, PDF, LRO, RLO
+        '\u2066', '\u2067', '\u2068', '\u2069',           // isolates
+        '\u200E', '\u200F',                               // LRM, RLM
+        '\u200B', '\u200C', '\u200D', '\uFEFF'            // zero-width
+    )
+
+    private val HARMLESS_DOC_IMAGE_EXTS = setOf(
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf",
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "mp3", "mp4", "mov"
+    )
+
+    private val RISKY_EXTS = setOf(
+        "exe", "dll", "apk", "xapk", "dex", "so", "elf", "msi", "bat",
+        "cmd", "ps1", "vbs", "scr", "jar", "sh", "dmg", "pkg"
+    )
+
+    fun detect(
+        header: ByteArray,
+        fileName: String,
+        fileSizeBytes: Long,
+        zipEntryNames: List<String> = emptyList()
+    ): FileTypeInspection {
+        val claimedExt = extractExtension(fileName)
+        val isZipHeader = startsWith(header, 0x50, 0x4B, 0x03, 0x04) ||
+            startsWith(header, 0x50, 0x4B, 0x05, 0x06) ||
+            startsWith(header, 0x50, 0x4B, 0x07, 0x08)
+
+        val detected = when {
+            isZipHeader -> refineZipFormat(zipEntryNames, claimedExt)
+            else -> matchMagic(header)
+        }
+
+        val warnings = mutableListOf<String>()
+
+        // 1. RTL override / invisible Unicode spoofing
+        val spoofChars = fileName.filter { it in BIDI_AND_INVISIBLE_CHARS }.toSet()
+        if (spoofChars.isNotEmpty()) {
+            val codes = spoofChars.joinToString(", ") { String.format(Locale.US, "U+%04X", it.code) }
+            warnings += "Filename contains hidden/direction-override Unicode characters ($codes) often used to disguise extensions."
+        }
+
+        // 2. Double extension check
+        val baseWithoutLast = fileName.substringBeforeLast('.', missingDelimiterValue = "")
+        val previousExt = extractExtension(baseWithoutLast)
+        val hasDoubleExtension = claimedExt != null && previousExt != null &&
+            previousExt in HARMLESS_DOC_IMAGE_EXTS && claimedExt in RISKY_EXTS
+        if (hasDoubleExtension) {
+            warnings += "Double extension detected (\".$previousExt.$claimedExt\"): executable or package disguised behind a harmless extension."
+        }
+
+        // 3. Extension vs. true magic-byte verdict
+        val verdict = when {
+            spoofChars.isNotEmpty() || hasDoubleExtension -> FileVerdict.SPOOFED
+            claimedExt == null -> FileVerdict.NO_EXTENSION
+            detected.shortName == "Unknown" -> FileVerdict.NO_EXTENSION
+            claimedExt in detected.expectedExtensions -> FileVerdict.MATCH
+            detected.isExecutableOrRisky && claimedExt in HARMLESS_DOC_IMAGE_EXTS -> {
+                warnings += "File claims to be \".$claimedExt\", but its header identifies it as ${detected.shortName} (${detected.description})."
+                FileVerdict.SPOOFED
+            }
+            detected.shortName == "ZIP" && claimedExt in setOf("apk", "xapk", "apks", "jar", "docx", "xlsx", "pptx", "epub", "odt", "ods") ->
+                FileVerdict.MATCH
+            else -> {
+                warnings += "Extension \".$claimedExt\" does not match detected format ${detected.shortName}."
+                FileVerdict.MISMATCH
+            }
+        }
+
+        return FileTypeInspection(
+            fileName = fileName,
+            claimedExtension = claimedExt,
+            fileSizeBytes = fileSizeBytes,
+            detected = detected,
+            verdict = verdict,
+            warnings = warnings,
+            hexDump = formatHexDump(header, maxBytes = 48),
+            isZipContainer = isZipHeader
+        )
+    }
+
+    private fun refineZipFormat(entries: List<String>, claimedExt: String?): DetectedFormat {
+        val lower = entries.map { it.lowercase(Locale.US) }
+        return when {
+            lower.any { it == "androidmanifest.xml" } -> DetectedFormat(
+                shortName = "APK",
+                description = "Android Application Package",
+                mimeType = "application/vnd.android.package-archive",
+                expectedExtensions = setOf("apk", "xapk", "apks"),
+                category = "Package",
+                isExecutableOrRisky = true
+            )
+            lower.any { it.startsWith("word/") } -> DetectedFormat(
+                shortName = "DOCX",
+                description = "Microsoft Word Document",
+                mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                expectedExtensions = setOf("docx", "docm", "dotx"),
+                category = "Document"
+            )
+            lower.any { it.startsWith("xl/") } -> DetectedFormat(
+                shortName = "XLSX",
+                description = "Microsoft Excel Spreadsheet",
+                mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                expectedExtensions = setOf("xlsx", "xlsm", "xltx"),
+                category = "Document"
+            )
+            lower.any { it.startsWith("ppt/") } -> DetectedFormat(
+                shortName = "PPTX",
+                description = "Microsoft PowerPoint Presentation",
+                mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                expectedExtensions = setOf("pptx", "pptm", "potx"),
+                category = "Document"
+            )
+            lower.any { it == "meta-inf/manifest.mf" } && lower.any { it.endsWith(".class") } -> DetectedFormat(
+                shortName = "JAR",
+                description = "Java Archive",
+                mimeType = "application/java-archive",
+                expectedExtensions = setOf("jar", "war", "ear"),
+                category = "Package",
+                isExecutableOrRisky = true
+            )
+            lower.any { it == "mimetype" } && (claimedExt == "epub" || lower.any { it.startsWith("oebps/") || it.endsWith(".xhtml") }) -> DetectedFormat(
+                shortName = "EPUB",
+                description = "Electronic Publication Book",
+                mimeType = "application/epub+zip",
+                expectedExtensions = setOf("epub"),
+                category = "Document"
+            )
+            else -> DetectedFormat(
+                shortName = "ZIP",
+                description = "ZIP Compressed Archive",
+                mimeType = "application/zip",
+                expectedExtensions = setOf("zip", "cbz", "whl", "aar", "jar", "apk", "xapk", "apks", "docx", "xlsx", "pptx", "epub", "odt", "ods"),
+                category = "Archive"
+            )
+        }
+    }
+
+    private fun matchMagic(b: ByteArray): DetectedFormat = when {
+        // Executables & binaries
+        startsWith(b, 0x7F, 0x45, 0x4C, 0x46) -> DetectedFormat(
+            "ELF", "Linux / Android Native Binary", "application/x-elf",
+            setOf("elf", "so", "bin", "o", ""), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0x64, 0x65, 0x78, 0x0A) -> DetectedFormat(
+            "DEX", "Dalvik Executable (Android bytecode)", "application/octet-stream",
+            setOf("dex"), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0x64, 0x65, 0x79, 0x0A) -> DetectedFormat(
+            "ODEX", "Optimized Dalvik Executable", "application/octet-stream",
+            setOf("odex", "dey"), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0x4D, 0x5A) -> DetectedFormat(
+            "PE/EXE", "Windows Executable / DLL", "application/vnd.microsoft.portable-executable",
+            setOf("exe", "dll", "sys", "scr", "ocx", "com"), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0xCA, 0xFE, 0xBA, 0xBE) -> DetectedFormat(
+            "CLASS", "Java Class / Fat Mach-O Binary", "application/java-vm",
+            setOf("class", "dylib"), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0xFE, 0xED, 0xFA, 0xCE) || startsWith(b, 0xFE, 0xED, 0xFA, 0xCF) ||
+            startsWith(b, 0xCE, 0xFA, 0xED, 0xFE) || startsWith(b, 0xCF, 0xFA, 0xED, 0xFE) -> DetectedFormat(
+            "Mach-O", "macOS / iOS Native Binary", "application/x-mach-binary",
+            setOf("dylib", "so", "o", "bin"), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0x00, 0x61, 0x73, 0x6D) -> DetectedFormat(
+            "WASM", "WebAssembly Binary", "application/wasm",
+            setOf("wasm"), "Executable", isExecutableOrRisky = true
+        )
+        startsWith(b, 0x23, 0x21) -> DetectedFormat(
+            "Script", "Unix Shell / Shebang Script", "text/x-shellscript",
+            setOf("sh", "bash", "py", "pl", "rb", "command"), "Script", isExecutableOrRisky = true
+        )
+
+        // Documents & databases
+        startsWith(b, 0x25, 0x50, 0x44, 0x46, 0x2D) -> DetectedFormat(
+            "PDF", "Portable Document Format", "application/pdf",
+            setOf("pdf"), "Document"
+        )
+        startsWith(b, 0x7B, 0x5C, 0x72, 0x74, 0x66) -> DetectedFormat(
+            "RTF", "Rich Text Format", "application/rtf",
+            setOf("rtf"), "Document"
+        )
+        startsWith(b, 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1) -> DetectedFormat(
+            "OLE2", "Legacy Microsoft Office Document (DOC/XLS/PPT)", "application/x-ole-storage",
+            setOf("doc", "xls", "ppt", "msi", "msg"), "Document"
+        )
+        startsWithAscii(b, "SQLite format 3") -> DetectedFormat(
+            "SQLite", "SQLite 3 Database", "application/x-sqlite3",
+            setOf("db", "sqlite", "sqlite3"), "Database"
+        )
+
+        // Images
+        startsWith(b, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) -> DetectedFormat(
+            "PNG", "PNG Image", "image/png",
+            setOf("png"), "Image"
+        )
+        startsWith(b, 0xFF, 0xD8, 0xFF) -> DetectedFormat(
+            "JPEG", "JPEG Image", "image/jpeg",
+            setOf("jpg", "jpeg", "jpe", "jfif"), "Image"
+        )
+        startsWithAscii(b, "GIF87a") || startsWithAscii(b, "GIF89a") -> DetectedFormat(
+            "GIF", "GIF Animated/Static Image", "image/gif",
+            setOf("gif"), "Image"
+        )
+        startsWithAscii(b, "RIFF") && matchesAsciiAt(b, 8, "WEBP") -> DetectedFormat(
+            "WEBP", "WebP Image", "image/webp",
+            setOf("webp"), "Image"
+        )
+        startsWith(b, 0x42, 0x4D) && b.size >= 14 -> DetectedFormat(
+            "BMP", "Windows Bitmap Image", "image/bmp",
+            setOf("bmp", "dib"), "Image"
+        )
+        startsWith(b, 0x00, 0x00, 0x01, 0x00) -> DetectedFormat(
+            "ICO", "Icon Image", "image/x-icon",
+            setOf("ico"), "Image"
+        )
+        startsWith(b, 0x49, 0x49, 0x2A, 0x00) || startsWith(b, 0x4D, 0x4D, 0x00, 0x2A) -> DetectedFormat(
+            "TIFF", "TIFF Image", "image/tiff",
+            setOf("tif", "tiff"), "Image"
+        )
+        startsWithAscii(b, "8BPS") -> DetectedFormat(
+            "PSD", "Adobe Photoshop Document", "image/vnd.adobe.photoshop",
+            setOf("psd"), "Image"
+        )
+
+        // Archives
+        startsWith(b, 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07) -> DetectedFormat(
+            "RAR", "RAR Compressed Archive", "application/vnd.rar",
+            setOf("rar", "cbr"), "Archive"
+        )
+        startsWith(b, 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C) -> DetectedFormat(
+            "7z", "7-Zip Compressed Archive", "application/x-7z-compressed",
+            setOf("7z"), "Archive"
+        )
+        startsWith(b, 0x1F, 0x8B) -> DetectedFormat(
+            "GZIP", "GZIP Compressed Stream", "application/gzip",
+            setOf("gz", "tgz", "gzip"), "Archive"
+        )
+        startsWith(b, 0x42, 0x5A, 0x68) -> DetectedFormat(
+            "BZIP2", "BZIP2 Compressed Stream", "application/x-bzip2",
+            setOf("bz2", "tbz2"), "Archive"
+        )
+        startsWith(b, 0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00) -> DetectedFormat(
+            "XZ", "XZ Compressed Stream", "application/x-xz",
+            setOf("xz", "txz"), "Archive"
+        )
+        b.size > 262 && matchesAsciiAt(b, 257, "ustar") -> DetectedFormat(
+            "TAR", "POSIX TAR Archive", "application/x-tar",
+            setOf("tar"), "Archive"
+        )
+
+        // Media
+        matchesAsciiAt(b, 4, "ftyp") -> refineFtyp(b)
+        startsWith(b, 0x1A, 0x45, 0xDF, 0xA3) -> DetectedFormat(
+            "MKV/WebM", "Matroska / WebM Media", "video/x-matroska",
+            setOf("mkv", "webm", "mka"), "Media"
+        )
+        startsWithAscii(b, "RIFF") && matchesAsciiAt(b, 8, "AVI ") -> DetectedFormat(
+            "AVI", "AVI Video Container", "video/x-msvideo",
+            setOf("avi"), "Media"
+        )
+        startsWithAscii(b, "RIFF") && matchesAsciiAt(b, 8, "WAVE") -> DetectedFormat(
+            "WAV", "WAV Audio", "audio/wav",
+            setOf("wav", "wave"), "Media"
+        )
+        startsWithAscii(b, "ID3") || (b.size >= 2 && (b[0].toInt() and 0xFF) == 0xFF && (b[1].toInt() and 0xE0) == 0xE0) -> DetectedFormat(
+            "MP3", "MP3 Audio", "audio/mpeg",
+            setOf("mp3"), "Media"
+        )
+        startsWithAscii(b, "OggS") -> DetectedFormat(
+            "OGG", "Ogg Media Container", "audio/ogg",
+            setOf("ogg", "oga", "ogv", "opus"), "Media"
+        )
+        startsWithAscii(b, "fLaC") -> DetectedFormat(
+            "FLAC", "FLAC Lossless Audio", "audio/flac",
+            setOf("flac"), "Media"
+        )
+
+        // Structured text / markup
+        looksLikeText(b) -> classifyText(b)
+
+        else -> DetectedFormat(
+            "Unknown", "Unrecognized Binary Format", "application/octet-stream",
+            emptySet(), "Other"
+        )
+    }
+
+    private fun refineFtyp(b: ByteArray): DetectedFormat {
+        val brand = if (b.size >= 12) String(b, 8, 4, Charsets.US_ASCII).lowercase(Locale.US) else ""
+        return when {
+            brand.startsWith("heic") || brand.startsWith("heix") || brand.startsWith("mif1") -> DetectedFormat(
+                "HEIC", "HEIF / HEIC Image", "image/heic",
+                setOf("heic", "heif"), "Image"
+            )
+            brand.startsWith("avif") -> DetectedFormat(
+                "AVIF", "AVIF Image", "image/avif",
+                setOf("avif"), "Image"
+            )
+            brand.startsWith("m4a") -> DetectedFormat(
+                "M4A", "MPEG-4 Audio", "audio/mp4",
+                setOf("m4a", "mp4"), "Media"
+            )
+            brand.startsWith("qt") -> DetectedFormat(
+                "MOV", "QuickTime Video", "video/quicktime",
+                setOf("mov", "qt"), "Media"
+            )
+            else -> DetectedFormat(
+                "MP4", "MPEG-4 Media Container", "video/mp4",
+                setOf("mp4", "m4v", "m4a", "3gp", "mov"), "Media"
+            )
+        }
+    }
+
+    private fun classifyText(b: ByteArray): DetectedFormat {
+        val sample = String(b, 0, b.size.coerceAtMost(256), Charsets.UTF_8).trimStart().lowercase(Locale.US)
+        return when {
+            sample.startsWith("<!doctype html") || sample.startsWith("<html") -> DetectedFormat(
+                "HTML", "HTML Web Page", "text/html",
+                setOf("html", "htm"), "Text / Markup"
+            )
+            sample.contains("<svg") -> DetectedFormat(
+                "SVG", "Scalable Vector Graphics", "image/svg+xml",
+                setOf("svg"), "Image"
+            )
+            sample.startsWith("<?xml") -> DetectedFormat(
+                "XML", "XML Document", "application/xml",
+                setOf("xml", "plist", "xsd", "svg", "kml"), "Text / Markup"
+            )
+            sample.startsWith("{") || sample.startsWith("[") -> DetectedFormat(
+                "JSON", "JSON Data", "application/json",
+                setOf("json", "geojson", "har"), "Text / Markup"
+            )
+            else -> DetectedFormat(
+                "Text", "Plain Text File", "text/plain",
+                setOf("txt", "log", "md", "csv", "ini", "cfg", "conf", "yaml", "yml", "kt", "java", "py", "js", "ts", "css", "html", "xml", "json"),
+                "Text / Markup"
+            )
+        }
+    }
+
+    private fun looksLikeText(b: ByteArray): Boolean {
+        if (b.isEmpty()) return false
+        val limit = b.size.coerceAtMost(256)
+        var printable = 0
+        for (i in 0 until limit) {
+            val v = b[i].toInt() and 0xFF
+            if (v == 0) return false
+            if (v in 32..126 || v == 9 || v == 10 || v == 13 || v >= 160) printable++
+        }
+        return printable.toFloat() / limit >= 0.88f
+    }
+
+    private fun extractExtension(name: String): String? {
+        val clean = name.substringAfterLast('/').substringAfterLast('\\')
+        val dot = clean.lastIndexOf('.')
+        if (dot <= 0 || dot == clean.length - 1) return null
+        return clean.substring(dot + 1).lowercase(Locale.US)
+    }
+
+    private fun startsWith(data: ByteArray, vararg prefix: Int): Boolean {
+        if (data.size < prefix.size) return false
+        for (i in prefix.indices) {
+            if ((data[i].toInt() and 0xFF) != prefix[i]) return false
+        }
+        return true
+    }
+
+    private fun startsWithAscii(data: ByteArray, text: String): Boolean =
+        matchesAsciiAt(data, 0, text)
+
+    private fun matchesAsciiAt(data: ByteArray, offset: Int, text: String): Boolean {
+        if (data.size < offset + text.length) return false
+        for (i in text.indices) {
+            if ((data[offset + i].toInt() and 0xFF) != text[i].code) return false
+        }
+        return true
+    }
+
+    fun formatHexDump(bytes: ByteArray, maxBytes: Int = 48): String {
+        val count = bytes.size.coerceAtMost(maxBytes)
+        if (count == 0) return "(empty file)"
+        val sb = StringBuilder()
+        var offset = 0
+        while (offset < count) {
+            sb.append(String.format(Locale.US, "%02X  ", offset))
+            val rowEnd = (offset + 8).coerceAtMost(count)
+            for (i in offset until rowEnd) {
+                sb.append(String.format(Locale.US, "%02X ", bytes[i].toInt() and 0xFF))
+            }
+            repeat(offset + 8 - rowEnd) { sb.append("   ") }
+            sb.append(" ")
+            for (i in offset until rowEnd) {
+                val c = bytes[i].toInt() and 0xFF
+                sb.append(if (c in 32..126) c.toChar() else '.')
+            }
+            if (rowEnd < count) sb.append('\n')
+            offset += 8
+        }
+        return sb.toString()
+    }
+}

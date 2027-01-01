@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -106,11 +107,13 @@ import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
+import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
+import com.quantum_prof.vtscansuite.ui.theme.TintPurple
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import com.quantum_prof.vtscansuite.ui.theme.subPageTransition
@@ -126,6 +129,7 @@ enum class DashboardSubScreen {
     UrlScan,
     CustomFileScan,
     InstalledApps,
+    OfflineTools,
     SavedScans,
     Settings
 }
@@ -189,13 +193,25 @@ fun DashboardScreen(
     onSubScreenChanged: (DashboardSubScreen) -> Unit = {}
 ) {
     var currentScreen by rememberSaveable { mutableStateOf(DashboardSubScreen.Home) }
+    var activeOfflineTool by rememberSaveable { mutableStateOf(OfflineTool.Hub) }
     LaunchedEffect(currentScreen) {
         onSubScreenChanged(currentScreen)
+        if (currentScreen != DashboardSubScreen.OfflineTools) {
+            activeOfflineTool = OfflineTool.Hub
+        }
     }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
 
+    val navigateBack: () -> Unit = {
+        if (currentScreen == DashboardSubScreen.OfflineTools && activeOfflineTool != OfflineTool.Hub) {
+            activeOfflineTool = OfflineTool.Hub
+        } else {
+            currentScreen = DashboardSubScreen.Home
+        }
+    }
+
     BackHandler(enabled = currentScreen != DashboardSubScreen.Home) {
-        currentScreen = DashboardSubScreen.Home
+        navigateBack()
     }
 
     var bulkActionExpanded by remember { mutableStateOf(false) }
@@ -259,6 +275,7 @@ fun DashboardScreen(
                                 DashboardSubScreen.UrlScan -> "Link Scanner"
                                 DashboardSubScreen.CustomFileScan -> "File Scanner"
                                 DashboardSubScreen.InstalledApps -> "App Scanner"
+                                DashboardSubScreen.OfflineTools -> activeOfflineTool.title
                                 DashboardSubScreen.SavedScans -> "History"
                                 DashboardSubScreen.Settings -> "Settings"
                             },
@@ -269,7 +286,7 @@ fun DashboardScreen(
                     },
                     navigationIcon = {
                         if (!isTopTab) {
-                            IconButton(onClick = { currentScreen = DashboardSubScreen.Home }) {
+                            IconButton(onClick = navigateBack) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                             }
                         }
@@ -367,6 +384,13 @@ fun DashboardScreen(
                         onCancelBulkCheck = onCancelBulkCheck,
                         onAcknowledgeBulkCheck = onAcknowledgeBulkCheck,
                         onRefreshApps = onRefreshApps
+                    )
+                    DashboardSubScreen.OfflineTools -> OfflineToolsScreen(
+                        appList = appList,
+                        peekIcon = peekIcon,
+                        loadIcon = loadIcon,
+                        activeTool = activeOfflineTool,
+                        onSelectTool = { activeOfflineTool = it }
                     )
                     DashboardSubScreen.SavedScans -> SavedScansScreen(
                         savedScans = savedScans,
@@ -929,6 +953,16 @@ fun HomeScreen(
                 iconTint = AppleOrange,
                 iconTileColor = TintOrange,
                 onClick = { onNavigateTo(DashboardSubScreen.InstalledApps) }
+            )
+
+            // Row 3: Offline security toolkit
+            ScanMethodWideCard(
+                title = "Offline tools",
+                subtitle = "Trackers, components, URLs & file types",
+                icon = Icons.Default.WifiOff,
+                iconTint = ApplePurple,
+                iconTileColor = TintPurple,
+                onClick = { onNavigateTo(DashboardSubScreen.OfflineTools) }
             )
         }
     }
