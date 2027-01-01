@@ -242,13 +242,15 @@ object WebsiteTrustParser {
     ): Pair<DomainRoleHint, String> {
         val lowerHost = host.lowercase(Locale.US)
         val combined = (listOf(lowerHost) + cnames.map { it.lowercase(Locale.US) })
-        val labelTokens = lowerHost.split('.', '-', '_').filter { it.isNotEmpty() }.toSet()
+        val labelTokens = combined.flatMap { it.split('.', '-', '_') }
+            .filter { it.isNotEmpty() }
+            .toSet()
 
         fun matchesList(tokens: List<String>): String? {
             for (t in tokens) {
                 if (t.endsWith('.')) {
                     if (combined.any { it.startsWith(t) }) return t.trimEnd('.')
-                } else if (t in labelTokens || combined.any { it.contains(t) && (it == lowerHost || t.length >= 5) }) {
+                } else if (t in labelTokens || combined.any { it.contains(t) && t.length >= 5 }) {
                     return t
                 }
             }
