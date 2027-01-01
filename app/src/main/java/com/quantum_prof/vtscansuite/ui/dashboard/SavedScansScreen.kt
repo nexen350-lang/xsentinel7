@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -29,21 +28,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.GppMaybe
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -74,6 +65,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.data.model.SavedScan
+import com.quantum_prof.vtscansuite.ui.components.AppleCircleIconBadge
+import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassOpaqueFillBrush
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
@@ -209,20 +202,13 @@ fun SavedScansScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(VetoShapes.Card)
-                            .background(AmoledSurface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.History,
-                            contentDescription = null,
-                            tint = AmoledTextSecondary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
+                    AppleCircleIconBadge(
+                        icon = AppleIcons.HistoryClock,
+                        iconTint = AmoledTextSecondary,
+                        containerColor = AmoledSurface,
+                        size = 76.dp,
+                        iconSize = 36.dp
+                    )
                     Text(
                         "No saved scans yet",
                         style = MaterialTheme.typography.titleMedium,
@@ -422,7 +408,7 @@ private fun SwipeableHistoryCard(
         stats.malicious > 0 -> Triple(AppleRed, TintRed, Icons.Default.GppBad)
         stats.suspicious > 0 -> Triple(AppleOrange, TintOrange, Icons.Default.GppMaybe)
         stats.total > 0 -> Triple(AppleGreen, TintGreen, Icons.Default.GppGood)
-        else -> Triple(AmoledTextSecondary, AmoledSurfaceHigh, Icons.Default.Shield)
+        else -> Triple(AmoledTextSecondary, AmoledSurfaceHigh, AppleIcons.Shield)
     }
 
     val subtitleText = remember(saved.id, saved.savedAt, isToday, flagged, stats.total) {
@@ -437,12 +423,12 @@ private fun SwipeableHistoryCard(
     val typeIcon = remember(saved.id) {
         val vtType = saved.report.data.type.lowercase(Locale.US)
         when {
-            saved.isUrl -> Icons.Default.Link
-            vtType == "domain" || vtType == "ip_address" || vtType == "ip-address" -> Icons.Default.Language
+            saved.isUrl -> AppleIcons.Link
+            vtType == "domain" || vtType == "ip_address" || vtType == "ip-address" -> AppleIcons.Globe
             saved.report.data.attributes.androguard != null ||
                 saved.label.endsWith(".apk", ignoreCase = true) ||
-                saved.report.data.attributes.typeExtension.equals("apk", ignoreCase = true) -> Icons.Default.Android
-            else -> Icons.Default.Description
+                saved.report.data.attributes.typeExtension.equals("apk", ignoreCase = true) -> AppleIcons.AppsGrid
+            else -> AppleIcons.Document
         }
     }
 
@@ -609,7 +595,7 @@ private fun SwipeableHistoryCard(
                 }
                 if (!saved.aiAnalysis.isNullOrBlank()) {
                     Icon(
-                        imageVector = Icons.Default.AutoAwesome,
+                        imageVector = AppleIcons.Sparkle,
                         contentDescription = "AI analysis cached",
                         tint = AppleBlue,
                         modifier = Modifier.size(16.dp)

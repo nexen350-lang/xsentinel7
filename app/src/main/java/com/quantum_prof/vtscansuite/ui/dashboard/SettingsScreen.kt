@@ -18,16 +18,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -63,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantum_prof.vtscansuite.data.remote.GeminiModelInfo
 import com.quantum_prof.vtscansuite.data.remote.GeminiReportAnalyzer
+import com.quantum_prof.vtscansuite.ui.components.AppleCircleIconBadge
+import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
@@ -158,10 +156,12 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    if (apiKeySaved) Icons.Default.Done else Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = if (apiKeySaved) AppleGreen else AppleRed
+                AppleCircleIconBadge(
+                    icon = if (apiKeySaved) AppleIcons.ShieldCheck else AppleIcons.Key,
+                    iconTint = if (apiKeySaved) AppleGreen else AppleRed,
+                    containerColor = (if (apiKeySaved) AppleGreen else AppleRed).copy(alpha = 0.16f),
+                    size = 40.dp,
+                    iconSize = 20.dp
                 )
                 Column {
                     Text(
@@ -185,7 +185,7 @@ fun SettingsScreen(
             label = { Text("Enter a new VirusTotal API key") },
             placeholder = { Text("Paste your key here…") },
             modifier = Modifier.fillMaxWidth(),
-            shape = VetoShapes.Input,
+            shape = VetoShapes.Pill,
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = AmoledSurface,
@@ -245,6 +245,13 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                AppleCircleIconBadge(
+                    icon = AppleIcons.Eye,
+                    iconTint = AmoledTextPrimary,
+                    containerColor = AppleBlue,
+                    size = 34.dp,
+                    iconSize = 18.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Show help icons",
@@ -292,6 +299,13 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                AppleCircleIconBadge(
+                    icon = AppleIcons.Upload,
+                    iconTint = AmoledTextPrimary,
+                    containerColor = AppleOrange,
+                    size = 34.dp,
+                    iconSize = 18.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Ask before uploading",
@@ -345,6 +359,13 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                AppleCircleIconBadge(
+                    icon = AppleIcons.Globe,
+                    iconTint = AmoledTextPrimary,
+                    containerColor = ApplePurple,
+                    size = 34.dp,
+                    iconSize = 18.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Hide web app shortcuts",
@@ -401,12 +422,14 @@ fun SettingsScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = if (geminiApiKeySaved) Icons.Default.VerifiedUser else Icons.Default.Key,
-                        contentDescription = null,
-                        tint = if (geminiApiKeySaved) AppleGreen else AppleBlue
+                    AppleCircleIconBadge(
+                        icon = if (geminiApiKeySaved) AppleIcons.Sparkle else AppleIcons.Key,
+                        iconTint = AmoledTextPrimary,
+                        containerColor = if (geminiApiKeySaved) AppleGreen else ApplePurple,
+                        size = 34.dp,
+                        iconSize = 18.dp
                     )
                     Text(
                         text = if (geminiApiKeySaved) "Gemini key saved (encrypted)" else "No Gemini key configured",
@@ -437,7 +460,7 @@ fun SettingsScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = VetoShapes.Input,
+                    shape = VetoShapes.Pill,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = AmoledSurfaceHigh,
                         unfocusedContainerColor = AmoledSurfaceHigh,
@@ -634,11 +657,12 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = ApplePurple,
-                        modifier = Modifier.size(18.dp)
+                    AppleCircleIconBadge(
+                        icon = AppleIcons.Sparkle,
+                        iconTint = ApplePurple,
+                        containerColor = TintPurple,
+                        size = 32.dp,
+                        iconSize = 16.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -777,6 +801,24 @@ fun SettingsScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AppleCircleIconBadge(
+                        icon = AppleIcons.BubbleText,
+                        iconTint = AmoledTextPrimary,
+                        containerColor = AppleBlue,
+                        size = 30.dp,
+                        iconSize = 16.dp
+                    )
+                    Text(
+                        "Export instructions",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
+                    )
+                }
                 Text(
                     "Instructions added at the top of exported or shared .md reports so an AI assistant explains the scan result and gives its assessment.",
                     style = MaterialTheme.typography.bodySmall,
@@ -838,6 +880,24 @@ fun SettingsScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AppleCircleIconBadge(
+                        icon = AppleIcons.Info,
+                        iconTint = AmoledTextPrimary,
+                        containerColor = AppleOrange,
+                        size = 30.dp,
+                        iconSize = 16.dp
+                    )
+                    Text(
+                        "Free VirusTotal account",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledTextPrimary
+                    )
+                }
                 Text(
                     "Create a free VirusTotal account, then open your profile menu (top-right) and choose “API key”. Copy the key shown there and paste it above.",
                     style = MaterialTheme.typography.bodyMedium,

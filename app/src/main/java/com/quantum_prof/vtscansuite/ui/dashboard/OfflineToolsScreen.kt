@@ -16,11 +16,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,22 +36,18 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,15 +79,15 @@ import com.quantum_prof.vtscansuite.domain.usecase.InstalledApp
 import com.quantum_prof.vtscansuite.offline.ApkTrackerReport
 import com.quantum_prof.vtscansuite.offline.ComponentKind
 import com.quantum_prof.vtscansuite.offline.ExportedComponentItem
-import com.quantum_prof.vtscansuite.offline.ExportedComponentsReport
 import com.quantum_prof.vtscansuite.offline.FileTypeInspection
 import com.quantum_prof.vtscansuite.offline.FileVerdict
 import com.quantum_prof.vtscansuite.offline.OfflineAppInspector
 import com.quantum_prof.vtscansuite.offline.OfflineRiskLevel
 import com.quantum_prof.vtscansuite.offline.OfflineUrlInspector
 import com.quantum_prof.vtscansuite.offline.TrackerCategory
-import com.quantum_prof.vtscansuite.offline.TrackerMatch
 import com.quantum_prof.vtscansuite.offline.UrlInspectionResult
+import com.quantum_prof.vtscansuite.ui.components.AppleCircleIconBadge
+import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
@@ -111,7 +105,6 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleRed
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
-import com.quantum_prof.vtscansuite.ui.theme.TintPurple
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import com.quantum_prof.vtscansuite.ui.theme.subPageTransition
@@ -175,166 +168,127 @@ private fun OfflineToolsHub(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedTintedGlass(TintPurple, ApplePurple, shape = VetoShapes.Card)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .frostedGlass(shape = VetoShapes.HeroCard)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(VetoShapes.IconTile)
-                    .background(ApplePurple.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.WifiOff,
-                    contentDescription = null,
-                    tint = ApplePurple,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "100% On-Device · Zero API Usage",
-                    color = AmoledTextPrimary,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "Everything runs locally on your phone without touching VirusTotal or the internet.",
-                    color = AmoledTextSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OfflineToolGridCard(
+            OfflineToolListRow(
                 title = "Tracker Detector",
                 subtitle = "Find ad & analytics SDKs inside APKs",
-                icon = Icons.Default.TrackChanges,
-                iconTint = AppleOrange,
-                tileColor = TintOrange,
-                onClick = { onOpenTool(OfflineTool.TrackerDetector) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                icon = AppleIcons.Radar,
+                iconTint = AmoledTextPrimary,
+                circleColor = AppleOrange,
+                onClick = { onOpenTool(OfflineTool.TrackerDetector) }
             )
-            OfflineToolGridCard(
+            InsetRowDivider()
+            OfflineToolListRow(
                 title = "Exported Components",
-                subtitle = "Audit exposed activities, services & providers",
-                icon = Icons.Default.Security,
-                iconTint = AppleRed,
-                tileColor = TintRed,
-                onClick = { onOpenTool(OfflineTool.ExportedComponents) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                subtitle = "Audit exposed activities & providers",
+                icon = AppleIcons.LockOpen,
+                iconTint = AmoledTextPrimary,
+                circleColor = AppleRed,
+                onClick = { onOpenTool(OfflineTool.ExportedComponents) }
+            )
+            InsetRowDivider()
+            OfflineToolListRow(
+                title = "URL Inspector",
+                subtitle = "Check spoofing & strip tracking params",
+                icon = AppleIcons.Link,
+                iconTint = AmoledTextPrimary,
+                circleColor = AppleBlue,
+                onClick = { onOpenTool(OfflineTool.UrlInspector) }
+            )
+            InsetRowDivider()
+            OfflineToolListRow(
+                title = "File Type Detector",
+                subtitle = "Verify magic bytes & hidden extensions",
+                icon = AppleIcons.DocSearch,
+                iconTint = AmoledTextPrimary,
+                circleColor = AppleGreen,
+                onClick = { onOpenTool(OfflineTool.FileTypeDetector) }
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OfflineToolGridCard(
-                title = "URL Inspector",
-                subtitle = "Spot spoofing & strip tracking params",
-                icon = Icons.Default.Link,
-                iconTint = AppleBlue,
-                tileColor = TintBlue,
-                onClick = { onOpenTool(OfflineTool.UrlInspector) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            OfflineToolGridCard(
-                title = "File Type Detector",
-                subtitle = "Check magic bytes & disguised extensions",
-                icon = Icons.Default.Description,
-                iconTint = AppleGreen,
-                tileColor = TintGreen,
-                onClick = { onOpenTool(OfflineTool.FileTypeDetector) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
+        Text(
+            text = "All checks run locally on your device. No internet connection or VirusTotal API quota is used.",
+            color = AmoledTextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+        )
     }
 }
 
 @Composable
-private fun OfflineToolGridCard(
+private fun InsetRowDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 68.dp)
+            .height(0.5.dp)
+            .background(Color.White.copy(alpha = 0.09f))
+    )
+}
+
+@Composable
+private fun OfflineToolListRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
     iconTint: Color,
-    tileColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    circleColor: Color,
+    onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val scale = pressScaleState(interaction, scaleDown = 0.96f)
+    val scale = pressScaleState(interaction, scaleDown = 0.985f)
 
-    Card(
-        onClick = onClick,
-        modifier = modifier
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .scaleOnPress(scale)
-            .frostedGlass(shape = VetoShapes.Card),
-        shape = VetoShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        interactionSource = interaction
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        AppleCircleIconBadge(
+            icon = icon,
+            iconTint = iconTint,
+            containerColor = circleColor,
+            size = 38.dp,
+            iconSize = 20.dp,
+            borderColor = Color.White.copy(alpha = 0.16f)
+        )
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(VetoShapes.IconTile)
-                    .background(tileColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(22.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = title,
-                    color = AmoledTextPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = subtitle,
-                    color = AmoledTextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = title,
+                color = AmoledTextPrimary,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = subtitle,
+                color = AmoledTextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        Icon(
+            imageVector = AppleIcons.ChevronRight,
+            contentDescription = null,
+            tint = AmoledChevron,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -1317,7 +1271,7 @@ private fun OfflineAppPickerScreen(
                     }
                 },
                 singleLine = true,
-                shape = VetoShapes.Input,
+                shape = VetoShapes.Pill,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = AppleBlue,
                     unfocusedBorderColor = AmoledDivider,

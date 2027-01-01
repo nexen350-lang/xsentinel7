@@ -32,23 +32,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,6 +85,8 @@ import com.quantum_prof.vtscansuite.data.repository.ApiBudgetRepository
 import com.quantum_prof.vtscansuite.domain.repository.ScanPhase
 import com.quantum_prof.vtscansuite.domain.usecase.InstalledApp
 import com.quantum_prof.vtscansuite.scan.BulkCheckState
+import com.quantum_prof.vtscansuite.ui.components.AppleCircleIconBadge
+import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.ExpressiveProgressBar
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
@@ -286,8 +280,23 @@ fun DashboardScreen(
                     },
                     navigationIcon = {
                         if (!isTopTab) {
-                            IconButton(onClick = navigateBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            IconButton(
+                                onClick = navigateBack,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .frostedGlass(
+                                        shape = CircleShape,
+                                        fillBrush = FrostedGlassHighFillBrush,
+                                        borderWidth = 0.6.dp
+                                    )
+                            ) {
+                                Icon(
+                                    AppleIcons.BackChevron,
+                                    contentDescription = "Back",
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     },
@@ -351,6 +360,8 @@ fun DashboardScreen(
                         apiKeySaved = apiKeySaved,
                         clipboardUrl = clipboardUrl,
                         requestsUsedToday = requestsUsedToday,
+                        recentScans = savedScans.take(2),
+                        onOpenRecentScan = { onOpenSavedScan(it) },
                         onScanClipboard = { url -> onManualScan(url) },
                         onDismissClipboard = onDismissClipboard,
                         onNavigateTo = { target -> currentScreen = target }
@@ -635,19 +646,19 @@ private fun FloatingBottomNavBar(
         ) {
             NavCapsuleTab(
                 label = "Scan",
-                icon = Icons.Default.Shield,
+                icon = AppleIcons.ShieldCheck,
                 selected = currentScreen == DashboardSubScreen.Home,
                 onClick = { onSelect(DashboardSubScreen.Home) }
             )
             NavCapsuleTab(
                 label = "History",
-                icon = Icons.Default.History,
+                icon = AppleIcons.HistoryClock,
                 selected = currentScreen == DashboardSubScreen.SavedScans,
                 onClick = { onSelect(DashboardSubScreen.SavedScans) }
             )
             NavCapsuleTab(
                 label = "Settings",
-                icon = Icons.Default.Settings,
+                icon = AppleIcons.Sliders,
                 selected = currentScreen == DashboardSubScreen.Settings,
                 onClick = { onSelect(DashboardSubScreen.Settings) }
             )
@@ -743,20 +754,13 @@ private fun ScanningOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(TintBlue),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = AppleBlue,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
+                AppleCircleIconBadge(
+                    icon = AppleIcons.ShieldCheck,
+                    iconTint = AppleBlue,
+                    containerColor = TintBlue,
+                    size = 72.dp,
+                    iconSize = 34.dp
+                )
                 Text(
                     text = loading?.message ?: "Working…",
                     textAlign = TextAlign.Center,
@@ -822,6 +826,8 @@ fun HomeScreen(
     apiKeySaved: Boolean,
     clipboardUrl: String?,
     requestsUsedToday: Int = 0,
+    recentScans: List<SavedScan> = emptyList(),
+    onOpenRecentScan: (SavedScan) -> Unit = {},
     onScanClipboard: (String) -> Unit,
     onDismissClipboard: () -> Unit = {},
     onNavigateTo: (DashboardSubScreen) -> Unit
@@ -834,68 +840,51 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 128.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+            .padding(top = 8.dp, bottom = 136.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Hero: centered green shield-check in dark green circle, "Ready to scan", no helper text, thin requests bar
+        // Native iOS rounded status card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .frostedGlass(shape = VetoShapes.HeroCard)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(if (apiKeySaved) TintGreen else TintRed),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Icon(
-                    imageVector = if (apiKeySaved) Icons.Default.VerifiedUser else Icons.Default.Key,
-                    contentDescription = null,
-                    tint = if (apiKeySaved) AppleGreen else AppleRed,
-                    modifier = Modifier.size(34.dp)
+                AppleCircleIconBadge(
+                    icon = if (apiKeySaved) AppleIcons.ShieldCheck else AppleIcons.Key,
+                    iconTint = if (apiKeySaved) AppleGreen else AppleRed,
+                    containerColor = if (apiKeySaved) TintGreen else TintRed,
+                    size = 52.dp,
+                    iconSize = 26.dp
                 )
-            }
-            Text(
-                text = if (apiKeySaved) "Ready to scan" else "API key required",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
-                color = AmoledTextPrimary,
-                textAlign = TextAlign.Center
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Requests today",
+                        text = if (apiKeySaved) "Ready to scan" else "API key required",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AmoledTextPrimary
+                    )
+                    Text(
+                        text = "$requestsUsedToday of ${ApiBudgetRepository.DAILY_LIMIT} daily requests used",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledTextSecondary
                     )
-                    Text(
-                        text = "$requestsUsedToday / ${ApiBudgetRepository.DAILY_LIMIT}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = AmoledTextPrimary
-                    )
                 }
-                ExpressiveProgressBar(
-                    progress = quotaFraction,
-                    color = AppleBlue,
-                    trackColor = AmoledSurface,
-                    height = 4.dp
-                )
             }
+            ExpressiveProgressBar(
+                progress = quotaFraction,
+                color = AppleBlue,
+                trackColor = Color.White.copy(alpha = 0.08f),
+                height = 5.dp
+            )
         }
 
         ClipboardBanner(
@@ -907,14 +896,14 @@ fun HomeScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "Scan methods",
-                style = MaterialTheme.typography.titleSmall,
+                text = "QUICK SCAN",
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
+                letterSpacing = 0.8.sp,
                 color = AmoledTextSecondary,
-                modifier = Modifier.padding(start = 4.dp)
+                modifier = Modifier.padding(start = 8.dp)
             )
 
-            // Row 1: Scan a link & Check a file side by side
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -922,9 +911,9 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 ScanMethodGridCard(
-                    title = "Scan link / IOC",
-                    subtitle = "URLs, domains, IPs & hashes",
-                    icon = Icons.Default.Link,
+                    title = "Scan link",
+                    subtitle = "URLs, domains & IPs",
+                    icon = AppleIcons.Link,
                     iconTint = AppleBlue,
                     iconTileColor = TintBlue,
                     onClick = { onNavigateTo(DashboardSubScreen.UrlScan) },
@@ -933,9 +922,9 @@ fun HomeScreen(
                         .fillMaxHeight()
                 )
                 ScanMethodGridCard(
-                    title = "Check a file",
-                    subtitle = "Docs, images or APKs",
-                    icon = Icons.Default.Description,
+                    title = "Check file",
+                    subtitle = "Docs, images & APKs",
+                    icon = AppleIcons.Document,
                     iconTint = AppleGreen,
                     iconTileColor = TintGreen,
                     onClick = { onNavigateTo(DashboardSubScreen.CustomFileScan) },
@@ -945,25 +934,116 @@ fun HomeScreen(
                 )
             }
 
-            // Row 2: Installed apps full width with chevron
-            ScanMethodWideCard(
-                title = "Installed apps",
-                subtitle = "Security check for your apps",
-                icon = Icons.Default.Android,
-                iconTint = AppleOrange,
-                iconTileColor = TintOrange,
-                onClick = { onNavigateTo(DashboardSubScreen.InstalledApps) }
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ScanMethodGridCard(
+                    title = "Installed apps",
+                    subtitle = "Scan device apps",
+                    icon = AppleIcons.AppsGrid,
+                    iconTint = AppleOrange,
+                    iconTileColor = TintOrange,
+                    onClick = { onNavigateTo(DashboardSubScreen.InstalledApps) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                ScanMethodGridCard(
+                    title = "Offline tools",
+                    subtitle = "No API used",
+                    icon = AppleIcons.WifiSlash,
+                    iconTint = ApplePurple,
+                    iconTileColor = TintPurple,
+                    onClick = { onNavigateTo(DashboardSubScreen.OfflineTools) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        }
 
-            // Row 3: Offline security toolkit
-            ScanMethodWideCard(
-                title = "Offline tools",
-                subtitle = "Trackers, components, URLs & file types",
-                icon = Icons.Default.WifiOff,
-                iconTint = ApplePurple,
-                iconTileColor = TintPurple,
-                onClick = { onNavigateTo(DashboardSubScreen.OfflineTools) }
-            )
+        if (recentScans.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "RECENT",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.8.sp,
+                    color = AmoledTextSecondary,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .frostedGlass(shape = VetoShapes.Card)
+                ) {
+                    recentScans.forEachIndexed { idx, scan ->
+                        val stats = scan.report.data.attributes.lastAnalysisStats
+                        val flagged = stats.malicious + stats.suspicious
+                        val statusColor = when {
+                            stats.malicious > 0 -> AppleRed
+                            stats.suspicious > 0 -> AppleOrange
+                            stats.total > 0 -> AppleGreen
+                            else -> AmoledTextSecondary
+                        }
+                        val statusBg = when {
+                            stats.malicious > 0 -> TintRed
+                            stats.suspicious > 0 -> TintOrange
+                            stats.total > 0 -> TintGreen
+                            else -> Color.White.copy(alpha = 0.08f)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenRecentScan(scan) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AppleCircleIconBadge(
+                                icon = if (scan.isUrl) AppleIcons.Globe else AppleIcons.ShieldCheck,
+                                iconTint = statusColor,
+                                containerColor = statusBg,
+                                size = 34.dp,
+                                iconSize = 18.dp
+                            )
+                            Text(
+                                text = scan.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = AmoledTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "$flagged/${stats.total}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = statusColor
+                            )
+                            Icon(
+                                imageVector = AppleIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = AmoledChevron,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        if (idx < recentScans.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 62.dp)
+                                    .height(0.5.dp)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -996,25 +1076,18 @@ private fun ScanMethodGridCard(
                 .padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(VetoShapes.IconTile)
-                    .background(iconTileColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(22.dp))
+            AppleCircleIconBadge(
+                icon = icon,
+                iconTint = iconTint,
+                containerColor = iconTileColor,
+                size = 44.dp,
+                iconSize = 22.dp
+            )
+            Spacer(modifier = Modifier.height(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.titleMedium,
                     color = AmoledTextPrimary
                 )
@@ -1026,75 +1099,6 @@ private fun ScanMethodGridCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ScanMethodWideCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    iconTint: Color,
-    iconTileColor: Color,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val scale = pressScaleState(interaction, scaleDown = 0.97f)
-
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .scaleOnPress(scale)
-            .frostedGlass(shape = VetoShapes.Card),
-        shape = VetoShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        interactionSource = interaction
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(VetoShapes.IconTile)
-                    .background(iconTileColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Medium,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AmoledTextPrimary
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AmoledTextSecondary
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = AmoledChevron,
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }

@@ -21,15 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.GppMaybe
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -57,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.quantum_prof.vtscansuite.data.model.SavedScan
+import com.quantum_prof.vtscansuite.ui.components.AppleCircleIconBadge
+import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
@@ -127,7 +124,7 @@ fun UrlScanScreen(
             label = { Text("URL, domain, IP, or SHA-256/SHA-1/MD5") },
             placeholder = { Text("https://example.com · 8.8.8.8 · SHA-256") },
             modifier = Modifier.fillMaxWidth(),
-            shape = VetoShapes.Input,
+            shape = VetoShapes.Pill,
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = AmoledSurface,
@@ -164,20 +161,13 @@ fun UrlScanScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(VetoShapes.IconTile)
-                            .background(TintBlue),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Info,
-                            contentDescription = null,
-                            tint = AppleBlue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    AppleCircleIconBadge(
+                        icon = AppleIcons.Info,
+                        iconTint = AppleBlue,
+                        containerColor = TintBlue,
+                        size = 38.dp,
+                        iconSize = 19.dp
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Paste from clipboard",
@@ -301,20 +291,13 @@ fun CustomFileScanScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(if (selectedFileUri != null) TintGreen else AmoledSurfaceHigh),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (selectedFileUri != null) Icons.Default.Done else Icons.Default.Description,
-                            contentDescription = null,
-                            tint = if (selectedFileUri != null) AppleGreen else AmoledTextSecondary,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
+                    AppleCircleIconBadge(
+                        icon = if (selectedFileUri != null) AppleIcons.ShieldCheck else AppleIcons.Document,
+                        iconTint = if (selectedFileUri != null) AppleGreen else AmoledTextSecondary,
+                        containerColor = if (selectedFileUri != null) TintGreen else AmoledSurfaceHigh,
+                        size = 76.dp,
+                        iconSize = 36.dp
+                    )
 
                     if (selectedFileUri != null) {
                         Text(
@@ -364,7 +347,7 @@ fun CustomFileScanScreen(
 
         FlatButton(
             text = "Start security check",
-            icon = Icons.Default.Shield,
+            icon = AppleIcons.ShieldCheck,
             enabled = selectedFileUri != null && (apiKeySaved || matchedSaved != null),
             onClick = { selectedFileUri?.let { onFileSelected(it) } },
             modifier = Modifier.fillMaxWidth()
@@ -383,7 +366,7 @@ private fun SavedMatchBanner(
         stats.malicious > 0 -> Triple(AppleRed, TintRed, Icons.Default.GppBad)
         stats.suspicious > 0 -> Triple(AppleOrange, TintOrange, Icons.Default.GppMaybe)
         stats.total > 0 -> Triple(AppleGreen, TintGreen, Icons.Default.GppGood)
-        else -> Triple(AppleBlue, TintBlue, Icons.Default.History)
+        else -> Triple(AppleBlue, TintBlue, AppleIcons.HistoryClock)
     }
     val summary = if (flagged > 0) {
         "$flagged/${stats.total} flagged · ${relativeTime(saved.savedAt)}"
@@ -458,7 +441,7 @@ internal fun CachedMatchDialog(
         stats.malicious > 0 -> Triple(AppleRed, TintRed, Icons.Default.GppBad)
         stats.suspicious > 0 -> Triple(AppleOrange, TintOrange, Icons.Default.GppMaybe)
         stats.total > 0 -> Triple(AppleGreen, TintGreen, Icons.Default.GppGood)
-        else -> Triple(AppleBlue, TintBlue, Icons.Default.Shield)
+        else -> Triple(AppleBlue, TintBlue, AppleIcons.Shield)
     }
     val verdictText = when {
         stats.malicious > 0 -> "${stats.malicious}/${stats.total} malicious"
@@ -558,7 +541,7 @@ internal fun CachedMatchDialog(
                 ) {
                     FlatButton(
                         text = "Open saved report (0 req)",
-                        icon = Icons.Default.History,
+                        icon = AppleIcons.HistoryClock,
                         onClick = onOpenSaved,
                         modifier = Modifier.fillMaxWidth()
                     )

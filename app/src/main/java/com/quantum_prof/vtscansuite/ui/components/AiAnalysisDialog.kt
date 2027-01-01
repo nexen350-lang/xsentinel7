@@ -1,5 +1,7 @@
 package com.quantum_prof.vtscansuite.ui.components
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -30,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -46,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,11 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
@@ -80,6 +85,11 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.GlassCrimsonGlow
+import com.quantum_prof.vtscansuite.ui.theme.GlassElectricBlueGlow
+import com.quantum_prof.vtscansuite.ui.theme.GlassSheetBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassSheetMid
+import com.quantum_prof.vtscansuite.ui.theme.GlassSheetTop
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
@@ -122,18 +132,19 @@ fun AiAnalysisDialog(
         AiAnalysisState.Idle -> ""
     }
 
-    val sheetShape = RoundedCornerShape(28.dp)
+    val sheetShape = VetoShapes.Sheet
     val sheetFill = Brush.verticalGradient(
         colors = listOf(
-            Color(0xF5181C26),
-            Color(0xF70C0E14),
-            Color(0xFA06070B)
+            GlassSheetTop,
+            GlassSheetMid,
+            GlassSheetBottom
         )
     )
     val sheetBorder = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.24f),
-            Color(0x553DA0FF),
+            GlassCrimsonGlow.copy(alpha = 0.36f),
+            Color.White.copy(alpha = 0.28f),
+            GlassElectricBlueGlow.copy(alpha = 0.38f),
             Color.White.copy(alpha = 0.08f)
         )
     )
@@ -144,6 +155,20 @@ fun AiAnalysisDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val view = LocalView.current
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            runCatching {
+                window.setDimAmount(0.46f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val lp = window.attributes
+                    lp.blurBehindRadius = 64
+                    window.attributes = lp
+                }
+            }
+        }
+
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -157,7 +182,34 @@ fun AiAnalysisDialog(
                 )
                 .clip(sheetShape)
                 .background(sheetFill, sheetShape)
-                .border(0.9.dp, sheetBorder, sheetShape),
+                .drawBehind {
+                    // Subtle frosted refraction from the red & blue AI star behind the top sheet edge
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                GlassCrimsonGlow.copy(alpha = 0.16f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.22f, 0f),
+                            radius = size.width * 0.56f
+                        ),
+                        radius = size.width * 0.56f,
+                        center = Offset(size.width * 0.22f, 0f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                GlassElectricBlueGlow.copy(alpha = 0.18f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.78f, 0f),
+                            radius = size.width * 0.58f
+                        ),
+                        radius = size.width * 0.58f,
+                        center = Offset(size.width * 0.78f, 0f)
+                    )
+                }
+                .border(0.95.dp, sheetBorder, sheetShape),
             shape = sheetShape,
             color = Color.Transparent
         ) {
@@ -178,11 +230,11 @@ fun AiAnalysisDialog(
                             .width(38.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.20f))
+                            .background(Color.White.copy(alpha = 0.24f))
                     )
                 }
 
-                // Modern Header
+                // Modern Apple-style Frosted Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -197,7 +249,7 @@ fun AiAnalysisDialog(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Gemini Security Brief",
+                            text = "AI Analysis",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = AmoledTextPrimary
@@ -321,7 +373,7 @@ fun AiAnalysisDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xB3080A0F))
+                                .background(Color(0x990A0B0F))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -372,32 +424,33 @@ private fun MiniGeminiOrbBadge(modifier: Modifier = Modifier) {
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        Color(0x667CC0FF),
-                        Color(0x4D1650B8),
-                        Color(0xE606122B)
+                        GlassCrimsonGlow.copy(alpha = 0.36f),
+                        GlassElectricBlueGlow.copy(alpha = 0.28f),
+                        Color(0xD90E1016)
                     ),
                     center = Offset(28f, 22f),
                     radius = 95f
                 )
             )
             .border(
-                width = 1.dp,
+                width = 0.9.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        Color(0x883DA0FF)
+                        Color.White.copy(alpha = 0.48f),
+                        GlassCrimsonGlow.copy(alpha = 0.55f),
+                        GlassElectricBlueGlow.copy(alpha = 0.65f)
                     )
                 ),
                 shape = CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(22.dp)) {
+        Canvas(modifier = Modifier.size(21.dp)) {
             val w = size.width
             val h = size.height
             val cx = w / 2f
             val cy = h / 2f
-            val r = w * 0.42f
+            val r = w * 0.44f
             val waist = r * 0.24f
             val star = Path().apply {
                 moveTo(cx, cy - r)
@@ -409,8 +462,10 @@ private fun MiniGeminiOrbBadge(modifier: Modifier = Modifier) {
             }
             drawPath(
                 path = star,
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFFC9E8FF), Color(0xFF2A8CFF))
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFFF5E78), Color.White, Color(0xFF4CA8FF)),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
                 )
             )
         }
@@ -458,18 +513,18 @@ private fun ModelStatusChip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(50))
             .background(bgColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .border(0.75.dp, borderColor, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
-            imageVector = Icons.Default.AutoAwesome,
+            imageVector = AppleIcons.Sparkle,
             contentDescription = null,
             tint = iconColor,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(14.dp)
         )
         Text(
             text = text,
@@ -706,9 +761,9 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                             Box(
                                 modifier = Modifier
                                     .padding(top = 2.dp)
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(RoundedCornerShape(50))
                                     .background(Color(0x2B1E7BFF))
-                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -741,10 +796,10 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Min)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0x1F1E7BFF))
-                                .border(0.6.dp, Color(0x3D3DA0FF), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0x1FFFFFFF))
+                                .border(0.65.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Box(
@@ -752,7 +807,11 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                                     .width(3.dp)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(50))
-                                    .background(Color(0xFF3DA0FF))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(GlassCrimsonGlow, GlassElectricBlueGlow)
+                                        )
+                                    )
                             )
                             Text(
                                 text = parseInlineMarkdown(block.text),
@@ -773,11 +832,11 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xCC060911))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xB8080A10))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
                                 .horizontalScroll(rememberScrollState())
-                                .padding(12.dp)
+                                .padding(14.dp)
                         ) {
                             Text(
                                 text = block.code,
@@ -800,9 +859,9 @@ private fun MarkdownReportRenderer(blocks: List<MdBlock>) {
                     ) {
                         val containerModifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.03f))
-                            .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
                             .let { mod ->
                                 if (useHorizontalScroll) mod.horizontalScroll(rememberScrollState()) else mod
                             }

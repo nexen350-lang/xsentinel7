@@ -4,7 +4,7 @@ package com.quantum_prof.vtscansuite.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================================
-//  FIXED AMOLED DARK PALETTE (Apple-style flat dark)
+//  FIXED AMOLED DARK PALETTE (Apple iOS dark system palette)
 // ============================================================================
 val AmoledBlack = Color(0xFF000000)
 val AmoledSurface = Color(0xFF1C1C1E)
@@ -16,7 +16,7 @@ val AmoledTextSecondary = Color(0xFF8E8E93)
 val AmoledTextMuted = Color(0xFF636366)
 val AmoledChevron = Color(0xFF48484A)
 
-// Accent colors
+// Accent colors (iOS Dark Mode system tones)
 val AppleBlue = Color(0xFF0A84FF)
 val AppleGreen = Color(0xFF30D158)
 val AppleOrange = Color(0xFFFF9F0A)
@@ -41,3 +41,9 @@ val GlassBorderTop = Color(0x36FFFFFF)
 val GlassBorderBottom = Color(0x0DFFFFFF)
 val GlassBorderSubtle = Color(0x1FFFFFFF)
 
+// Dark smoked frosted glass tokens for AI reply sheet
+val GlassSheetTop = Color(0xCC17171B)
+val GlassSheetMid = Color(0xD6101014)
+val GlassSheetBottom = Color(0xE00A0A0E)
+val GlassCrimsonGlow = Color(0xFFFA243C)
+val GlassElectricBlueGlow = Color(0xFF1E88FF)

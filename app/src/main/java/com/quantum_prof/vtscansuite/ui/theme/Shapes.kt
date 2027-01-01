@@ -5,13 +5,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
 /**
- * Squircle-like rounded shapes used across cards and icon tiles.
+ * Smooth Apple-style rounded, circular, and capsule shapes used across Sentinel.
  */
 object VetoShapes {
-    val Card = RoundedCornerShape(22.dp)
-    val HeroCard = RoundedCornerShape(24.dp)
-    val IconTile = RoundedCornerShape(12.dp)
-    val Input = RoundedCornerShape(16.dp)
-    val Button = RoundedCornerShape(16.dp)
+    val Card = RoundedCornerShape(24.dp)
+    val HeroCard = RoundedCornerShape(28.dp)
+    val Sheet = RoundedCornerShape(34.dp)
+    val IconTile = RoundedCornerShape(50)
+    val Input = RoundedCornerShape(20.dp)
+    val Button = RoundedCornerShape(50)
     val Pill = RoundedCornerShape(50)
 }

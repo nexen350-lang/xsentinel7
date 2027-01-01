@@ -1009,8 +1009,8 @@ private fun ReportModeToggle(detailed: Boolean, onChange: (Boolean) -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .frostedGlass(shape = RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
+            .frostedGlass(shape = RoundedCornerShape(50)),
+        shape = RoundedCornerShape(50),
         color = Color.Transparent
     ) {
         Row(
@@ -1044,7 +1044,7 @@ private fun SegmentOption(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(50))
             .background(if (selected) AmoledSurfaceHigh.copy(alpha = 0.85f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
@@ -2475,7 +2475,7 @@ private fun CompactMitreTechniqueRow(technique: UiMitreTechnique) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(50),
                 color = TintBlue
             ) {
                 Text(
