@@ -28,22 +28,29 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,20 +71,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quantum_prof.vtscansuite.offline.OfflinePreferencesStore
 import com.quantum_prof.vtscansuite.offline.OfflineRiskLevel
 import com.quantum_prof.vtscansuite.osint.DnsSummary
 import com.quantum_prof.vtscansuite.osint.DomainRoleHint
 import com.quantum_prof.vtscansuite.osint.HttpHeaderAudit
 import com.quantum_prof.vtscansuite.osint.InternetDbSummary
 import com.quantum_prof.vtscansuite.osint.IpIntelInfo
+import com.quantum_prof.vtscansuite.osint.NextDnsDecision
+import com.quantum_prof.vtscansuite.osint.NextDnsDomainNote
 import com.quantum_prof.vtscansuite.osint.RdapInfo
+import com.quantum_prof.vtscansuite.osint.SecurityDnsCheck
+import com.quantum_prof.vtscansuite.osint.SecurityDnsStatus
 import com.quantum_prof.vtscansuite.osint.TlsCertInfo
+import com.quantum_prof.vtscansuite.osint.TrustHistoryEntry
 import com.quantum_prof.vtscansuite.osint.TrustSignal
 import com.quantum_prof.vtscansuite.osint.TrustVerdict
 import com.quantum_prof.vtscansuite.osint.WebsiteTrustChecker
 import com.quantum_prof.vtscansuite.osint.WebsiteTrustParser
 import com.quantum_prof.vtscansuite.osint.WebsiteTrustReport
+import com.quantum_prof.vtscansuite.osint.WebsiteTrustStore
+import com.quantum_prof.vtscansuite.scan.ScanTargetClassifier
 import com.quantum_prof.vtscansuite.ui.components.AppleCircleIconBadge
 import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.FlatButton
@@ -99,6 +112,8 @@ import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -107,9 +122,12 @@ import java.util.Locale
 private val AccentCyan = Color(0xFF64D2FF)
 private val TintCyan = Color(0xFF0A2C38)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WebsiteTrustCheckScreen(
-    onScanWithVirusTotal: (String) -> Unit
+    onScanWithVirusTotal: (String) -> Unit,
+    initialInput: String? = null,
+    onInitialInputConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,9 +135,14 @@ internal fun WebsiteTrustCheckScreen(
 
     var input by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
+    var progressLabel by remember { mutableStateOf("Starting check…") }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var report by remember { mutableStateOf<WebsiteTrustReport?>(null) }
-    var recentDomains by remember { mutableStateOf(OfflinePreferencesStore.loadRecentTrustDomains(context)) }
+    var history by remember { mutableStateOf(WebsiteTrustStore.loadHistory(context)) }
+    var savedNotes by remember { mutableStateOf(WebsiteTrustStore.loadNotes(context)) }
+    var showNotesSheet by remember { mutableStateOf(false) }
+    var clipboardSuggestion by remember { mutableStateOf<String?>(null) }
 
     fun runCheck(raw: String) {
         val trimmed = raw.trim()
@@ -128,19 +151,170 @@ internal fun WebsiteTrustCheckScreen(
             return
         }
         keyboard?.hide()
+        activeJob?.cancel()
         input = trimmed
         isLoading = true
+        progressLabel = "Preparing inspection…"
         errorMsg = null
-        scope.launch {
-            WebsiteTrustChecker.inspect(trimmed)
-                .onSuccess { result ->
-                    report = result
-                    recentDomains = OfflinePreferencesStore.pushRecentTrustDomain(context, result.queryHost)
+        activeJob = scope.launch {
+            try {
+                WebsiteTrustChecker.inspect(trimmed) { step ->
+                    scope.launch { progressLabel = step }
                 }
-                .onFailure { err ->
-                    errorMsg = err.message ?: "Could not inspect this domain. Check your internet connection."
+                    .onSuccess { result ->
+                        report = result
+                        history = WebsiteTrustStore.saveHistoryFromReport(context, result)
+                    }
+                    .onFailure { err ->
+                        errorMsg = err.message ?: "Could not inspect this domain. Check your internet connection."
+                    }
+            } catch (_: CancellationException) {
+                // User cancelled check
+            } finally {
+                isLoading = false
+                activeJob = null
+            }
+        }
+    }
+
+    // Check clipboard once on screen open for a handy domain/URL suggestion
+    LaunchedEffect(Unit) {
+        runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
+            val detected = ScanTargetClassifier.detectExternalTarget(clipText)
+            if (detected != null && detected.normalized.isNotBlank()) {
+                clipboardSuggestion = detected.normalized
+            }
+        }
+    }
+
+    // Auto-run when opened via URL Inspector or ACTION_PROCESS_TEXT
+    LaunchedEffect(initialInput) {
+        val target = initialInput?.trim()
+        if (!target.isNullOrEmpty()) {
+            onInitialInputConsumed()
+            runCheck(target)
+        }
+    }
+
+    if (showNotesSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var filterDecision by remember { mutableStateOf<NextDnsDecision?>(null) }
+        val filteredNotes = remember(savedNotes, filterDecision) {
+            if (filterDecision == null) savedNotes else savedNotes.filter { it.decision == filterDecision }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showNotesSheet = false },
+            sheetState = sheetState,
+            containerColor = AmoledSurface,
+            contentColor = AmoledTextPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "My NextDNS List (${savedNotes.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AmoledTextPrimary
+                    )
+                    if (savedNotes.isNotEmpty()) {
+                        TextButton(onClick = {
+                            shareOfflineText(
+                                context,
+                                "My NextDNS Decisions",
+                                WebsiteTrustStore.exportNotesMarkdown(savedNotes)
+                            )
+                        }) {
+                            Icon(Icons.Default.Share, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Export", color = AccentCyan, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
-            isLoading = false
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterPill("All (${savedNotes.size})", selected = filterDecision == null) { filterDecision = null }
+                    NextDnsDecision.entries.forEach { dec ->
+                        val count = savedNotes.count { it.decision == dec }
+                        FilterPill("${dec.label} ($count)", selected = filterDecision == dec) { filterDecision = dec }
+                    }
+                }
+                if (filteredNotes.isEmpty()) {
+                    Text(
+                        text = "No saved decisions yet. Check a domain and mark it Allow, Block, or Monitor.",
+                        color = AmoledTextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        filteredNotes.forEach { item ->
+                            val decColor = decisionColor(item.decision)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .frostedGlass(shape = VetoShapes.Input)
+                                    .clickable {
+                                        showNotesSheet = false
+                                        runCheck(item.domain)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = item.domain,
+                                        color = AmoledTextPrimary,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (item.note.isNotBlank()) {
+                                        Text(
+                                            text = item.note,
+                                            color = AmoledTextSecondary,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                CompactTag(item.decision.label, decColor)
+                                IconButton(
+                                    onClick = { savedNotes = WebsiteTrustStore.deleteNote(context, item.domain) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete note",
+                                        tint = AmoledTextMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -178,9 +352,24 @@ internal fun WebsiteTrustCheckScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Domain age, DNS, hosting, Shodan, SSL & redirect chain. Free · No API key.",
+                        text = "Age, DNS, Security DNS, Shodan, SSL & redirects. Free · No API key.",
                         color = AmoledTextSecondary,
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                IconButton(
+                    onClick = { showNotesSheet = true },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(AmoledSurface)
+                        .border(0.6.dp, AmoledDivider, CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BookmarkBorder,
+                        contentDescription = "My NextDNS List",
+                        tint = AccentCyan,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -212,7 +401,7 @@ internal fun WebsiteTrustCheckScreen(
                     } else {
                         IconButton(onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
+                            val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
                             if (!clip.isNullOrEmpty()) {
                                 input = clip
                                 errorMsg = null
@@ -244,52 +433,68 @@ internal fun WebsiteTrustCheckScreen(
                 )
             )
 
-            FlatButton(
-                text = if (isLoading) "Checking domain…" else "Check Trust",
-                icon = if (isLoading) null else AppleIcons.ShieldCheck,
-                containerColor = AppleBlue,
-                enabled = !isLoading && input.isNotBlank(),
-                onClick = { runCheck(input) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FlatButton(
+                    text = if (isLoading) "Checking…" else "Check Trust",
+                    icon = if (isLoading) null else AppleIcons.ShieldCheck,
+                    containerColor = AppleBlue,
+                    enabled = !isLoading && input.isNotBlank(),
+                    onClick = { runCheck(input) },
+                    modifier = Modifier.weight(1f)
+                )
+                if (isLoading) {
+                    FlatOutlinedButton(
+                        text = "Cancel",
+                        icon = Icons.Default.Close,
+                        contentColor = AppleRed,
+                        borderColor = AppleRed.copy(alpha = 0.45f),
+                        horizontalPadding = 12.dp,
+                        onClick = {
+                            activeJob?.cancel()
+                            isLoading = false
+                        }
+                    )
+                }
+            }
         }
 
-        // Recent domains
-        if (recentDomains.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+        // Clipboard quick-check suggestion
+        val clip = clipboardSuggestion
+        if (clip != null && !isLoading && report?.queryHost.equals(clip, ignoreCase = true).not()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedTintedGlass(tintColor = TintCyan, accentColor = AccentCyan, shape = VetoShapes.Card)
+                    .clickable {
+                        clipboardSuggestion = null
+                        runCheck(clip)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Default.ContentPaste, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(18.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        text = "RECENT DOMAINS",
+                        text = "Check copied link/domain",
+                        color = AccentCyan,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.8.sp,
-                        color = AmoledTextSecondary,
-                        modifier = Modifier.padding(start = 6.dp)
+                        fontWeight = FontWeight.SemiBold
                     )
-                    TextButton(onClick = {
-                        OfflinePreferencesStore.clearRecentTrustDomains(context)
-                        recentDomains = emptyList()
-                    }) {
-                        Text("Clear", color = AmoledTextSecondary, fontSize = 12.sp)
-                    }
+                    Text(
+                        text = clip,
+                        color = AmoledTextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    recentDomains.forEach { domain ->
-                        FilterPill(
-                            label = domain,
-                            selected = report?.queryHost.equals(domain, ignoreCase = true),
-                            onClick = { runCheck(domain) }
-                        )
-                    }
+                IconButton(onClick = { clipboardSuggestion = null }, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = AmoledTextSecondary, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -300,11 +505,11 @@ internal fun WebsiteTrustCheckScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .frostedGlass(shape = VetoShapes.Card)
-                    .padding(24.dp),
+                    .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CircularProgressIndicator(color = AccentCyan, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
+                CircularProgressIndicator(color = AccentCyan, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
                 Text(
                     text = "Inspecting domain live…",
                     color = AmoledTextPrimary,
@@ -312,7 +517,7 @@ internal fun WebsiteTrustCheckScreen(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "Checking DNS, Domain Age (RDAP), TLS, Redirects & Hosting",
+                    text = progressLabel,
                     color = AmoledTextSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -337,8 +542,11 @@ internal fun WebsiteTrustCheckScreen(
         // Report results
         report?.let { r ->
             if (!isLoading) {
+                val existingNote = savedNotes.firstOrNull { it.domain.equals(r.queryHost, ignoreCase = true) }
+
                 TrustHeroCard(
                     report = r,
+                    savedNote = existingNote,
                     onCopy = {
                         copyOfflineText(
                             context,
@@ -354,8 +562,24 @@ internal fun WebsiteTrustCheckScreen(
                             WebsiteTrustParser.formatMarkdownReport(r)
                         )
                     },
+                    onRefresh = { runCheck(r.queryHost) },
                     onScanVt = { onScanWithVirusTotal(r.offlineInspection.cleanedUrl) }
                 )
+
+                NextDnsDecisionCard(
+                    domain = r.queryHost,
+                    existing = existingNote,
+                    onSave = { decision, noteText ->
+                        savedNotes = WebsiteTrustStore.upsertNote(context, r.queryHost, decision, noteText)
+                    },
+                    onDelete = {
+                        savedNotes = WebsiteTrustStore.deleteNote(context, r.queryHost)
+                    }
+                )
+
+                if (r.securityDnsChecks.isNotEmpty()) {
+                    SecurityDnsCard(r.securityDnsChecks)
+                }
 
                 r.rdap?.let { rdap -> RdapCard(rdap) }
 
@@ -399,7 +623,119 @@ internal fun WebsiteTrustCheckScreen(
             }
         }
 
+        // Saved recent checks with summary scores
+        if (history.isNotEmpty() && !isLoading) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "RECENT CHECKS (${history.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.8.sp,
+                        color = AmoledTextSecondary,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                    TextButton(onClick = {
+                        WebsiteTrustStore.clearHistory(context)
+                        history = emptyList()
+                    }) {
+                        Text("Clear", color = AmoledTextSecondary, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .frostedGlass(shape = VetoShapes.Card)
+                ) {
+                    history.take(8).forEachIndexed { idx, entry ->
+                        val note = savedNotes.firstOrNull { it.domain.equals(entry.host, ignoreCase = true) }
+                        HistoryEntryRow(
+                            entry = entry,
+                            note = note,
+                            onClick = { runCheck(entry.host) }
+                        )
+                        if (idx < history.take(8).lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .height(0.5.dp)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HistoryEntryRow(
+    entry: TrustHistoryEntry,
+    note: NextDnsDomainNote?,
+    onClick: () -> Unit
+) {
+    val (color, _) = verdictColors(entry.verdict)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "${entry.score}",
+                color = color,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = entry.host,
+                color = AmoledTextPrimary,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                CompactTag(entry.verdict.label, color)
+                if (entry.ageDays != null) {
+                    CompactTag(WebsiteTrustParser.formatAge(entry.ageDays), AmoledTextSecondary)
+                }
+                if (entry.blockedBy.isNotEmpty()) {
+                    CompactTag("Blocked: ${entry.blockedBy.size}", AppleRed)
+                }
+                note?.let { CompactTag(it.decision.label, decisionColor(it.decision)) }
+            }
+        }
+        Icon(
+            imageVector = AppleIcons.ChevronRight,
+            contentDescription = null,
+            tint = AmoledTextMuted,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -407,8 +743,10 @@ internal fun WebsiteTrustCheckScreen(
 @Composable
 private fun TrustHeroCard(
     report: WebsiteTrustReport,
+    savedNote: NextDnsDomainNote?,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onRefresh: () -> Unit,
     onScanVt: () -> Unit
 ) {
     val (verdictColor, verdictTint) = verdictColors(report.verdict)
@@ -449,6 +787,7 @@ private fun TrustHeroCard(
                 ) {
                     CompactTag(label = report.verdict.label, color = verdictColor)
                     CompactTag(label = report.domainRole.label, color = roleColor)
+                    savedNote?.let { CompactTag(it.decision.label, decisionColor(it.decision)) }
                 }
                 Text(
                     text = "Checked in ${report.durationMs} ms · ${report.domainRoleReason}",
@@ -458,7 +797,6 @@ private fun TrustHeroCard(
             }
         }
 
-        // NextDNS recommendation banner
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -491,6 +829,9 @@ private fun TrustHeroCard(
                 icon = Icons.Default.ContentCopy,
                 contentColor = AmoledTextPrimary,
                 borderColor = Color.White.copy(alpha = 0.16f),
+                horizontalPadding = 10.dp,
+                fontSize = 13.5.sp,
+                iconSize = 15.dp,
                 onClick = onCopy,
                 modifier = Modifier.weight(1f)
             )
@@ -499,9 +840,21 @@ private fun TrustHeroCard(
                 icon = Icons.Default.Share,
                 contentColor = AmoledTextPrimary,
                 borderColor = Color.White.copy(alpha = 0.16f),
+                horizontalPadding = 10.dp,
+                fontSize = 13.5.sp,
+                iconSize = 15.dp,
                 onClick = onShare,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Re-check", tint = AccentCyan, modifier = Modifier.size(19.dp))
+            }
         }
 
         FlatOutlinedButton(
@@ -512,6 +865,122 @@ private fun TrustHeroCard(
             onClick = onScanVt,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun NextDnsDecisionCard(
+    domain: String,
+    existing: NextDnsDomainNote?,
+    onSave: (NextDnsDecision, String) -> Unit,
+    onDelete: () -> Unit
+) {
+    var selected by remember(domain, existing?.decision) {
+        mutableStateOf(existing?.decision ?: NextDnsDecision.MONITOR)
+    }
+    var noteText by remember(domain, existing?.note) {
+        mutableStateOf(existing?.note.orEmpty())
+    }
+
+    TrustSectionCard(title = "My NextDNS Decision") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NextDnsDecision.entries.forEach { dec ->
+                FilterPill(
+                    label = dec.label,
+                    selected = selected == dec,
+                    onClick = { selected = dec }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = noteText,
+            onValueChange = { noteText = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Optional note (e.g., breaks banking app if blocked)", color = AmoledTextMuted) },
+            singleLine = true,
+            shape = VetoShapes.Input,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = decisionColor(selected),
+                unfocusedBorderColor = AmoledDivider,
+                focusedTextColor = AmoledTextPrimary,
+                unfocusedTextColor = AmoledTextPrimary,
+                focusedContainerColor = AmoledSurface,
+                unfocusedContainerColor = AmoledSurface
+            )
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FlatButton(
+                text = if (existing == null) "Save decision" else "Update",
+                containerColor = decisionColor(selected),
+                contentColor = Color.Black,
+                horizontalPadding = 12.dp,
+                verticalPadding = 12.dp,
+                fontSize = 13.5.sp,
+                onClick = { onSave(selected, noteText) },
+                modifier = Modifier.weight(1f)
+            )
+            if (existing != null) {
+                FlatOutlinedButton(
+                    text = "Remove",
+                    contentColor = AppleRed,
+                    borderColor = AppleRed.copy(alpha = 0.4f),
+                    horizontalPadding = 12.dp,
+                    verticalPadding = 12.dp,
+                    fontSize = 13.5.sp,
+                    onClick = onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecurityDnsCard(checks: List<SecurityDnsCheck>) {
+    TrustSectionCard(title = "Security DNS Consensus") {
+        checks.forEachIndexed { idx, chk ->
+            val badgeColor = when {
+                chk.status == SecurityDnsStatus.BLOCKED && chk.isMalwareFilter -> AppleRed
+                chk.status == SecurityDnsStatus.BLOCKED -> AppleOrange
+                chk.status == SecurityDnsStatus.ALLOWED -> AppleGreen
+                else -> AmoledTextMuted
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = chk.provider,
+                        color = AmoledTextPrimary,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${chk.category}${if (chk.detail.isNotBlank()) " · ${chk.detail}" else ""}",
+                        color = AmoledTextSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                CompactTag(chk.status.label, badgeColor)
+            }
+            if (idx < checks.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(Color.White.copy(alpha = 0.08f))
+                )
+            }
+        }
     }
 }
 
@@ -581,32 +1050,20 @@ private fun RdapCard(rdap: RdapInfo) {
             )
             CompactTag(label = WebsiteTrustParser.formatAge(rdap.ageDays), color = ageColor)
         }
-        rdap.registrar?.let { DetailLine("Registrar", it) }
-        rdap.createdDateIso?.let { DetailLine("Created", it) }
+        rdap.registrar?.let { CopyableDetailRow("Registrar", it) }
+        rdap.createdDateIso?.let { CopyableDetailRow("Created", it) }
         rdap.expiresDateIso?.let { exp ->
             val extra = rdap.daysUntilExpiry?.let { " ($it days left)" }.orEmpty()
-            DetailLine("Expires", "$exp$extra")
+            CopyableDetailRow("Expires", "$exp$extra")
         }
-        rdap.updatedDateIso?.let { DetailLine("Updated", it) }
+        rdap.updatedDateIso?.let { CopyableDetailRow("Updated", it) }
         rdap.abuseEmail?.let { email ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { copyOfflineText(context, "Abuse Email", email, "Abuse email copied") },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Abuse contact", color = AmoledTextSecondary, style = MaterialTheme.typography.bodySmall)
-                Text(
-                    text = email,
-                    color = AccentCyan,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall
-                )
+            CopyableDetailRow("Abuse contact", email, valueColor = AccentCyan) {
+                copyOfflineText(context, "Abuse Email", email, "Abuse email copied")
             }
         }
         if (rdap.nameservers.isNotEmpty()) {
-            DetailLine("Nameservers", rdap.nameservers.joinToString("\n"))
+            CopyableDetailRow("Nameservers", rdap.nameservers.joinToString("\n"))
         }
         if (rdap.statuses.isNotEmpty()) {
             FlowRow(
@@ -680,31 +1137,15 @@ private fun HostingAndShodanCard(
     ipIntel: IpIntelInfo?,
     internetDb: InternetDbSummary?
 ) {
-    val context = LocalContext.current
     TrustSectionCard(title = "Hosting & Shodan InternetDB") {
         ipIntel?.let { ip ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { copyOfflineText(context, "IP Address", ip.ip, "IP copied") },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Host IP", color = AmoledTextSecondary, style = MaterialTheme.typography.bodySmall)
-                Text(
-                    text = ip.ip,
-                    color = AccentCyan,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            ip.org?.let { DetailLine("Organization", it) }
-            ip.isp?.takeIf { it != ip.org }?.let { DetailLine("ISP", it) }
-            ip.asn?.let { DetailLine("ASN", it) }
+            CopyableDetailRow("Host IP", ip.ip, valueColor = AccentCyan)
+            ip.org?.let { CopyableDetailRow("Organization", it) }
+            ip.isp?.takeIf { it != ip.org }?.let { CopyableDetailRow("ISP", it) }
+            ip.asn?.let { CopyableDetailRow("ASN", it) }
             val location = listOfNotNull(ip.city, ip.country ?: ip.countryCode).joinToString(", ")
-            if (location.isNotBlank()) DetailLine("Location", location)
-            if (ip.sourceLabel.isNotBlank()) DetailLine("Source", ip.sourceLabel)
+            if (location.isNotBlank()) CopyableDetailRow("Location", location)
+            if (ip.sourceLabel.isNotBlank()) CopyableDetailRow("Source", ip.sourceLabel)
         }
 
         internetDb?.let { db ->
@@ -735,7 +1176,7 @@ private fun HostingAndShodanCard(
                 }
             }
             if (db.hostnames.isNotEmpty()) {
-                DetailLine("Reverse DNS", db.hostnames.take(5).joinToString(", "))
+                CopyableDetailRow("Reverse DNS", db.hostnames.joinToString("\n"))
             }
             if (db.vulns.isNotEmpty()) {
                 SubLabel("Known CVEs (${db.vulns.size})")
@@ -756,10 +1197,10 @@ private fun HostingAndShodanCard(
 @Composable
 private fun HttpAuditCard(audit: HttpHeaderAudit) {
     TrustSectionCard(title = "Redirects & Security Headers") {
-        audit.pageTitle?.let { DetailLine("Page title", it) }
-        if (audit.statusCode > 0) DetailLine("Final status", "HTTP ${audit.statusCode}")
-        audit.server?.let { DetailLine("Server", it) }
-        DetailLine("Final URL", audit.finalUrl)
+        audit.pageTitle?.let { CopyableDetailRow("Page title", it) }
+        if (audit.statusCode > 0) CopyableDetailRow("Final status", "HTTP ${audit.statusCode}")
+        audit.server?.let { CopyableDetailRow("Server", it) }
+        CopyableDetailRow("Final URL", audit.finalUrl)
 
         SubLabel("Browser protection headers (${audit.securityHeaderCount}/5)")
         FlowRow(
@@ -796,9 +1237,7 @@ private fun HttpAuditCard(audit: HttpHeaderAudit) {
                             text = hop.url,
                             color = AmoledTextPrimary,
                             fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.labelSmall
                         )
                         hop.note?.let { note ->
                             Text(text = note, color = AppleOrange, style = MaterialTheme.typography.labelSmall)
@@ -828,7 +1267,9 @@ private fun HeaderStatusPill(name: String, present: Boolean) {
             text = name,
             color = color,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -851,15 +1292,15 @@ private fun TlsCertificateCard(tls: TlsCertInfo) {
             if (tls.isHostnameMismatch) CompactTag("Hostname mismatch", AppleRed)
             CompactTag(tls.protocol, AccentCyan)
         }
-        DetailLine("Common Name", tls.commonName)
-        DetailLine("Issuer", tls.issuer)
-        DetailLine("Cipher", tls.cipherSuite)
+        CopyableDetailRow("Common Name", tls.commonName)
+        CopyableDetailRow("Issuer", tls.issuer)
+        CopyableDetailRow("Cipher", tls.cipherSuite)
         val validRange = buildString {
             if (tls.validFromMs > 0L) append(dateFmt.format(Date(tls.validFromMs)))
             append(" → ")
             if (tls.validUntilMs > 0L) append(dateFmt.format(Date(tls.validUntilMs)))
         }
-        DetailLine("Validity", "$validRange (${tls.daysRemaining}d left)")
+        CopyableDetailRow("Validity", "$validRange (${tls.daysRemaining}d left)")
 
         if (tls.sans.isNotEmpty()) {
             Row(
@@ -898,14 +1339,54 @@ private fun TlsCertificateCard(tls: TlsCertInfo) {
 
 @Composable
 private fun DnsCard(dns: DnsSummary, registrable: String) {
-    TrustSectionCard(title = "DNS & Email Posture") {
-        if (dns.aRecords.isNotEmpty()) DetailLine("A", dns.aRecords.joinToString(", "))
-        if (dns.aaaaRecords.isNotEmpty()) DetailLine("AAAA", dns.aaaaRecords.take(3).joinToString("\n"))
-        if (dns.cnameRecords.isNotEmpty()) DetailLine("CNAME", dns.cnameRecords.joinToString("\n"))
-        if (dns.nsRecords.isNotEmpty()) DetailLine("NS ($registrable)", dns.nsRecords.take(4).joinToString("\n"))
-        if (dns.mxRecords.isNotEmpty()) DetailLine("MX", dns.mxRecords.take(4).joinToString("\n"))
-        DetailLine("SPF", dns.spfRecord ?: "Not configured")
-        DetailLine("DMARC", dns.dmarcRecord ?: "Not configured")
+    TrustSectionCard(title = "DNS & Email Posture (tap row to copy)") {
+        if (dns.aRecords.isNotEmpty()) CopyableDetailRow("A", dns.aRecords.joinToString("\n"))
+        if (dns.aaaaRecords.isNotEmpty()) CopyableDetailRow("AAAA", dns.aaaaRecords.joinToString("\n"))
+        if (dns.cnameRecords.isNotEmpty()) CopyableDetailRow("CNAME", dns.cnameRecords.joinToString("\n"))
+        if (dns.nsRecords.isNotEmpty()) CopyableDetailRow("NS ($registrable)", dns.nsRecords.joinToString("\n"))
+        if (dns.mxRecords.isNotEmpty()) CopyableDetailRow("MX", dns.mxRecords.joinToString("\n"))
+        CopyableDetailRow("SPF", dns.spfRecord ?: "Not configured")
+        CopyableDetailRow("DMARC", dns.dmarcRecord ?: "Not configured")
+    }
+}
+
+/**
+ * Full, non-truncated key/value row with tap-to-copy support so DNS records,
+ * Nameservers, CNAMEs, and certificate values are never silently clipped.
+ */
+@Composable
+private fun CopyableDetailRow(
+    label: String,
+    value: String,
+    valueColor: Color = AmoledTextPrimary,
+    onCustomCopy: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable {
+                if (onCustomCopy != null) onCustomCopy()
+                else copyOfflineText(context, label, value, "$label copied")
+            }
+            .padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            color = AmoledTextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(end = 12.dp)
+        )
+        Text(
+            text = value,
+            color = valueColor,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -948,4 +1429,10 @@ private fun verdictColors(verdict: TrustVerdict): Pair<Color, Color> = when (ver
     TrustVerdict.CAUTION -> AppleOrange to TintOrange
     TrustVerdict.SUSPICIOUS -> AppleRed to TintRed
     TrustVerdict.UNREACHABLE -> AmoledTextSecondary to AmoledSurfaceHigh
+}
+
+private fun decisionColor(decision: NextDnsDecision): Color = when (decision) {
+    NextDnsDecision.ALLOW -> AppleGreen
+    NextDnsDecision.BLOCK -> AppleRed
+    NextDnsDecision.MONITOR -> AppleOrange
 }

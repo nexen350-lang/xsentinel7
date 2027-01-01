@@ -143,7 +143,8 @@ fun OfflineToolsScreen(
     peekIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     activeTool: OfflineTool,
-    onSelectTool: (OfflineTool) -> Unit
+    onSelectTool: (OfflineTool) -> Unit,
+    onCheckTrustOnline: (String) -> Unit = {}
 ) {
     AnimatedContent(
         targetState = activeTool,
@@ -165,7 +166,9 @@ fun OfflineToolsScreen(
                 peekIcon = peekIcon,
                 loadIcon = loadIcon
             )
-            OfflineTool.UrlInspector -> OfflineUrlInspectorScreen()
+            OfflineTool.UrlInspector -> OfflineUrlInspectorScreen(
+                onCheckTrustOnline = onCheckTrustOnline
+            )
             OfflineTool.FileTypeDetector -> OfflineFileTypeDetectorScreen()
             OfflineTool.OsintDorkBuilder -> OsintDorkBuilderScreen()
             OfflineTool.ApkExtractor -> ApkExtractorScreen(
@@ -281,13 +284,6 @@ private fun OfflineToolsHub(
                     .fillMaxHeight()
             )
         }
-
-        Text(
-            text = "All checks run locally on your device. No internet connection or VirusTotal API quota is used.",
-            color = AmoledTextSecondary,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
     }
 }
 

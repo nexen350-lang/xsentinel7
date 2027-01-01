@@ -2,7 +2,10 @@ package com.quantum_prof.vtscansuite.ui.dashboard
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +17,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,9 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
@@ -70,11 +77,13 @@ import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.offline.FileTypeInspection
 import com.quantum_prof.vtscansuite.offline.FileVerdict
 import com.quantum_prof.vtscansuite.offline.OfflineAppInspector
+import com.quantum_prof.vtscansuite.offline.OfflineFileTypeDetector
 import com.quantum_prof.vtscansuite.offline.OfflinePreferencesStore
 import com.quantum_prof.vtscansuite.offline.OfflineRiskLevel
 import com.quantum_prof.vtscansuite.offline.OfflineUrlInspector
 import com.quantum_prof.vtscansuite.offline.UrlInspectionResult
 import com.quantum_prof.vtscansuite.ui.components.AppleIcons
+import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
@@ -95,7 +104,9 @@ import com.quantum_prof.vtscansuite.ui.theme.TintOrange
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import com.quantum_prof.vtscansuite.ui.util.formatFileSize
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 // ====================================================================================
@@ -103,7 +114,9 @@ import java.util.Locale
 // ====================================================================================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OfflineUrlInspectorScreen() {
+internal fun OfflineUrlInspectorScreen(
+    onCheckTrustOnline: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     var settings by remember { mutableStateOf(OfflinePreferencesStore.loadUrlSettings(context)) }
     var recents by remember { mutableStateOf(OfflinePreferencesStore.loadRecentUrls(context)) }
@@ -474,6 +487,16 @@ internal fun OfflineUrlInspectorScreen() {
                         )
                     }
                 }
+                if (info.host.isNotBlank()) {
+                    FlatOutlinedButton(
+                        text = "Check Trust (Online)",
+                        icon = AppleIcons.Globe,
+                        contentColor = Color(0xFF64D2FF),
+                        borderColor = Color(0xFF64D2FF).copy(alpha = 0.42f),
+                        onClick = { onCheckTrustOnline(info.cleanedUrl) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // Embedded / Redirect URLs
@@ -635,7 +658,7 @@ internal fun OfflineUrlInspectorScreen() {
 // ====================================================================================
 // 4. MAGIC BYTES & FILE TYPE DETECTOR
 // ====================================================================================
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun OfflineFileTypeDetectorScreen() {
     val context = LocalContext.current
@@ -646,9 +669,35 @@ internal fun OfflineFileTypeDetectorScreen() {
     var lastUri by remember { mutableStateOf<Uri?>(null) }
     var isInspecting by remember { mutableStateOf(false) }
     var isHashing by remember { mutableStateOf(false) }
+    var isSavingCopy by remember { mutableStateOf(false) }
+    var pendingSaveName by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var inspection by remember { mutableStateOf<FileTypeInspection?>(null) }
     var zipExpanded by remember { mutableStateOf(false) }
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { destUri ->
+        val sourceUri = lastUri
+        val targetName = pendingSaveName ?: "renamed_file"
+        if (destUri != null && sourceUri != null) {
+            scope.launch {
+                isSavingCopy = true
+                errorMsg = null
+                val result = copyUriContent(context, sourceUri, destUri)
+                result
+                    .onSuccess {
+                        Toast.makeText(context, "Saved copy as $targetName", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure {
+                        val msg = it.message ?: "Unable to save renamed copy."
+                        errorMsg = msg
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                isSavingCopy = false
+            }
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -875,6 +924,205 @@ internal fun OfflineFileTypeDetectorScreen() {
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium
                 )
+            }
+
+            // How to Open Guide Card
+            val openGuide = remember(info) { OfflineFileTypeDetector.buildOpenGuide(info) }
+            val installedOpeners = remember(info.detected.mimeType, lastUri, openGuide.canOpenDirectly) {
+                if (openGuide.canOpenDirectly) {
+                    queryInstalledOpeners(context, info.detected.mimeType, lastUri)
+                } else {
+                    emptyList()
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedGlass(shape = VetoShapes.Card)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "How to Open",
+                        color = AmoledTextPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    openGuide.suggestedExtension?.let { ext ->
+                        CompactTag(".$ext", accent)
+                    }
+                }
+
+                openGuide.safetyWarning?.let { warning ->
+                    val warnTint = if (info.detected.isExecutableOrRisky || info.verdict == FileVerdict.SPOOFED) {
+                        TintRed to AppleRed
+                    } else {
+                        TintOrange to AppleOrange
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(VetoShapes.Input)
+                            .background(warnTint.first)
+                            .border(0.8.dp, warnTint.second.copy(alpha = 0.45f), VetoShapes.Input)
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = warnTint.second,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = warning,
+                            color = AmoledTextPrimary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                Text(
+                    text = openGuide.howToOpen,
+                    color = AmoledTextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                openGuide.suggestedFileName?.let { suggestedName ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(VetoShapes.Input)
+                            .background(Color.Black.copy(alpha = 0.36f))
+                            .clickable {
+                                copyOfflineText(context, "Suggested filename", suggestedName, "Filename copied")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "SUGGESTED FILENAME",
+                                color = AmoledTextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = suggestedName,
+                                color = AmoledTextPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy filename",
+                            tint = AmoledTextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "RECOMMENDED APPS",
+                        color = AmoledTextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        openGuide.recommendedApps.forEach { appName ->
+                            CompactTag(appName, AppleBlue)
+                        }
+                    }
+                }
+
+                if (openGuide.canOpenDirectly) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "INSTALLED ON THIS DEVICE",
+                            color = AmoledTextMuted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (installedOpeners.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                installedOpeners.forEach { appLabel ->
+                                    CompactTag(appLabel, AppleGreen)
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "No installed app registered for ${info.detected.mimeType}. Save a copy with the right extension or install one of the recommended apps above.",
+                                color = AmoledTextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+
+                val showOpenButton = openGuide.canOpenDirectly && lastUri != null
+                val showSaveButton = openGuide.suggestedFileName != null && lastUri != null && !info.detected.isExecutableOrRisky
+                if (showOpenButton || showSaveButton) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (showOpenButton) {
+                            FlatButton(
+                                text = "Open with…",
+                                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                onClick = {
+                                    val target = lastUri ?: return@FlatButton
+                                    openFileWithChooser(context, target, info.detected.mimeType, info.detected.shortName)
+                                },
+                                verticalPadding = 12.dp,
+                                horizontalPadding = 12.dp,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (showSaveButton) {
+                            val saveLabel = if (isSavingCopy) "Saving…" else "Save as .${openGuide.suggestedExtension}"
+                            FlatOutlinedButton(
+                                text = saveLabel,
+                                icon = Icons.Default.Download,
+                                enabled = !isSavingCopy,
+                                onClick = {
+                                    val name = openGuide.suggestedFileName ?: return@FlatOutlinedButton
+                                    pendingSaveName = name
+                                    runCatching { saveAsLauncher.launch(name) }
+                                        .onFailure {
+                                            Toast.makeText(context, "Unable to launch file saver.", Toast.LENGTH_SHORT).show()
+                                        }
+                                },
+                                verticalPadding = 12.dp,
+                                horizontalPadding = 12.dp,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
             }
 
             // Details Card
@@ -1231,8 +1479,82 @@ private fun buildUrlMarkdown(info: UrlInspectionResult): String =
         }
     }.trim()
 
+private fun queryInstalledOpeners(
+    context: Context,
+    mimeType: String,
+    sampleUri: Uri?
+): List<String> {
+    if (mimeType.isBlank() || mimeType == "application/octet-stream") return emptyList()
+    val pm = context.packageManager
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        if (sampleUri != null) {
+            setDataAndType(sampleUri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            type = mimeType
+        }
+    }
+    val matches = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+        }
+    }.getOrDefault(emptyList())
+
+    return matches
+        .filter { it.activityInfo?.packageName != context.packageName }
+        .mapNotNull { info ->
+            runCatching { info.loadLabel(pm).toString().trim() }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+        }
+        .distinct()
+        .sortedBy { it.lowercase(Locale.US) }
+        .take(8)
+}
+
+private fun openFileWithChooser(
+    context: Context,
+    uri: Uri,
+    mimeType: String,
+    formatName: String
+) {
+    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(viewIntent, "Open as $formatName")
+    runCatching {
+        context.startActivity(chooser)
+    }.onFailure {
+        Toast.makeText(context, "No app found to open $formatName files.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private suspend fun copyUriContent(
+    context: Context,
+    sourceUri: Uri,
+    destUri: Uri
+): Result<Unit> = withContext(Dispatchers.IO) {
+    runCatching {
+        val resolver = context.contentResolver
+        val input = resolver.openInputStream(sourceUri)
+            ?: error("Unable to read the original file.")
+        input.use { src ->
+            val output = resolver.openOutputStream(destUri, "w")
+                ?: error("Unable to create the destination file.")
+            output.use { dst ->
+                src.copyTo(dst, bufferSize = 32 * 1024)
+            }
+        }
+    }
+}
+
 private fun buildFileMarkdown(info: FileTypeInspection): String =
     buildString {
+        val guide = OfflineFileTypeDetector.buildOpenGuide(info)
         appendLine("# File Type Forensic Report — ${info.fileName}")
         appendLine("**Detected:** ${info.detected.shortName} (${info.detected.description})")
         appendLine("**MIME:** `${info.detected.mimeType}`")
@@ -1242,6 +1564,12 @@ private fun buildFileMarkdown(info: FileTypeInspection): String =
         info.md5?.let { appendLine("**MD5:** `$it`") }
         info.sha1?.let { appendLine("**SHA-1:** `$it`") }
         info.sha256?.let { appendLine("**SHA-256:** `$it`") }
+        appendLine()
+        appendLine("## How to Open")
+        guide.suggestedFileName?.let { appendLine("**Suggested filename:** `$it`") }
+        appendLine("**Recommended apps:** ${guide.recommendedApps.joinToString(", ")}")
+        appendLine(guide.howToOpen)
+        guide.safetyWarning?.let { appendLine("**Safety note:** $it") }
         if (info.warnings.isNotEmpty()) {
             appendLine()
             appendLine("## Warnings")

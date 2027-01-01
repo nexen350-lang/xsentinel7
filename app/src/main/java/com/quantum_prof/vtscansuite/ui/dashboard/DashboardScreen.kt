@@ -185,10 +185,21 @@ fun DashboardScreen(
     onFindSavedForUri: suspend (Uri) -> SavedScan? = { null },
     onFindSavedForUrl: (String, List<SavedScan>) -> SavedScan? = { _, _ -> null },
     onDismissClipboard: () -> Unit = {},
-    onSubScreenChanged: (DashboardSubScreen) -> Unit = {}
+    onSubScreenChanged: (DashboardSubScreen) -> Unit = {},
+    initialTrustInput: String? = null,
+    initialTrustNonce: Int = 0,
+    onInitialTrustConsumed: () -> Unit = {}
 ) {
     var currentScreen by rememberSaveable { mutableStateOf(DashboardSubScreen.Home) }
     var activeOfflineTool by rememberSaveable { mutableStateOf(OfflineTool.Hub) }
+    var pendingTrustInput by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialTrustNonce) {
+        if (initialTrustNonce > 0 && !initialTrustInput.isNullOrBlank()) {
+            pendingTrustInput = initialTrustInput
+            currentScreen = DashboardSubScreen.WebsiteTrustCheck
+            onInitialTrustConsumed()
+        }
+    }
     LaunchedEffect(currentScreen) {
         onSubScreenChanged(currentScreen)
         if (currentScreen != DashboardSubScreen.OfflineTools) {
@@ -362,8 +373,6 @@ fun DashboardScreen(
                         apiKeySaved = apiKeySaved,
                         clipboardUrl = clipboardUrl,
                         requestsUsedToday = requestsUsedToday,
-                        recentScans = savedScans.take(2),
-                        onOpenRecentScan = { onOpenSavedScan(it) },
                         onScanClipboard = { url -> onManualScan(url) },
                         onDismissClipboard = onDismissClipboard,
                         onNavigateTo = { target -> currentScreen = target }
@@ -403,10 +412,16 @@ fun DashboardScreen(
                         peekIcon = peekIcon,
                         loadIcon = loadIcon,
                         activeTool = activeOfflineTool,
-                        onSelectTool = { activeOfflineTool = it }
+                        onSelectTool = { activeOfflineTool = it },
+                        onCheckTrustOnline = { url ->
+                            pendingTrustInput = url
+                            currentScreen = DashboardSubScreen.WebsiteTrustCheck
+                        }
                     )
                     DashboardSubScreen.WebsiteTrustCheck -> WebsiteTrustCheckScreen(
-                        onScanWithVirusTotal = { onManualScan(it) }
+                        onScanWithVirusTotal = { onManualScan(it) },
+                        initialInput = pendingTrustInput,
+                        onInitialInputConsumed = { pendingTrustInput = null }
                     )
                     DashboardSubScreen.SavedScans -> SavedScansScreen(
                         savedScans = savedScans,
@@ -831,8 +846,6 @@ fun HomeScreen(
     apiKeySaved: Boolean,
     clipboardUrl: String?,
     requestsUsedToday: Int = 0,
-    recentScans: List<SavedScan> = emptyList(),
-    onOpenRecentScan: (SavedScan) -> Unit = {},
     onScanClipboard: (String) -> Unit,
     onDismissClipboard: () -> Unit = {},
     onNavigateTo: (DashboardSubScreen) -> Unit
@@ -1015,87 +1028,6 @@ fun HomeScreen(
                         tint = AmoledChevron,
                         modifier = Modifier.size(18.dp)
                     )
-                }
-            }
-        }
-
-        if (recentScans.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "RECENT",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.8.sp,
-                    color = AmoledTextSecondary,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .frostedGlass(shape = VetoShapes.Card)
-                ) {
-                    recentScans.forEachIndexed { idx, scan ->
-                        val stats = scan.report.data.attributes.lastAnalysisStats
-                        val flagged = stats.malicious + stats.suspicious
-                        val statusColor = when {
-                            stats.malicious > 0 -> AppleRed
-                            stats.suspicious > 0 -> AppleOrange
-                            stats.total > 0 -> AppleGreen
-                            else -> AmoledTextSecondary
-                        }
-                        val statusBg = when {
-                            stats.malicious > 0 -> TintRed
-                            stats.suspicious > 0 -> TintOrange
-                            stats.total > 0 -> TintGreen
-                            else -> Color.White.copy(alpha = 0.08f)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenRecentScan(scan) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            AppleCircleIconBadge(
-                                icon = if (scan.isUrl) AppleIcons.Globe else AppleIcons.ShieldCheck,
-                                iconTint = statusColor,
-                                containerColor = statusBg,
-                                size = 34.dp,
-                                iconSize = 18.dp
-                            )
-                            Text(
-                                text = scan.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = AmoledTextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "$flagged/${stats.total}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = statusColor
-                            )
-                            Icon(
-                                imageVector = AppleIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = AmoledChevron,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        if (idx < recentScans.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 62.dp)
-                                    .height(0.5.dp)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                            )
-                        }
-                    }
                 }
             }
         }

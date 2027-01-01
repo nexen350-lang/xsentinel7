@@ -55,7 +55,10 @@ object WebsiteTrustChecker {
             .build()
     }
 
-    suspend fun inspect(rawInput: String): Result<WebsiteTrustReport> = withContext(Dispatchers.IO) {
+    suspend fun inspect(
+        rawInput: String,
+        onProgress: (String) -> Unit = {}
+    ): Result<WebsiteTrustReport> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
             val started = System.currentTimeMillis()
             val cleanedInput = rawInput.trim()
@@ -71,6 +74,7 @@ object WebsiteTrustChecker {
             val registrable = WebsiteTrustParser.extractRegistrableDomain(host)
             val notes = mutableListOf<String>()
 
+            onProgress("Checking DNS, Domain Age, TLS & Redirects…")
             // Run independent network checks concurrently
             val (dns, rdap, tls, httpAudit) = coroutineScope {
                 val dnsDef = async { runCatching { fetchDnsSummary(host, registrable) }.getOrNull() }
@@ -98,14 +102,25 @@ object WebsiteTrustChecker {
                 else -> null
             }
 
-            val (ipIntel, internetDb) = if (targetIp != null && !WebsiteTrustParser.isPrivateOrReservedHost(targetIp)) {
-                coroutineScope {
-                    val ipDef = async { runCatching { fetchIpIntel(targetIp) }.getOrNull() }
-                    val dbDef = async { runCatching { fetchInternetDb(targetIp) }.getOrNull() }
-                    ipDef.await() to dbDef.await()
+            onProgress("Checking Hosting, Shodan & Security DNS…")
+            val normalResolves = dns?.hasIp == true || dns?.cnameRecords?.isNotEmpty() == true
+            val (ipIntel, internetDb, securityDnsChecks) = coroutineScope {
+                val ipDef = async {
+                    if (targetIp != null && !WebsiteTrustParser.isPrivateOrReservedHost(targetIp)) {
+                        runCatching { fetchIpIntel(targetIp) }.getOrNull()
+                    } else null
                 }
-            } else {
-                null to null
+                val dbDef = async {
+                    if (targetIp != null && !WebsiteTrustParser.isPrivateOrReservedHost(targetIp)) {
+                        runCatching { fetchInternetDb(targetIp) }.getOrNull()
+                    } else null
+                }
+                val secDnsDef = async {
+                    if (!WebsiteTrustParser.isIpv4(host)) {
+                        fetchSecurityDnsConsensus(host, normalResolves)
+                    } else emptyList()
+                }
+                Triple(ipDef.await(), dbDef.await(), secDnsDef.await())
             }
 
             if (targetIp != null && internetDb == null) {
@@ -123,9 +138,10 @@ object WebsiteTrustChecker {
                 internetDb = internetDb,
                 tls = tls,
                 httpAudit = httpAudit,
-                domainRole = role
+                domainRole = role,
+                securityDnsChecks = securityDnsChecks
             )
-            val advice = WebsiteTrustParser.buildNextDnsAdvice(verdict, role, rdap)
+            val advice = WebsiteTrustParser.buildNextDnsAdvice(verdict, role, rdap, securityDnsChecks)
 
             WebsiteTrustReport(
                 input = cleanedInput,
@@ -144,6 +160,7 @@ object WebsiteTrustChecker {
                 internetDb = internetDb,
                 tls = tls,
                 httpAudit = httpAudit,
+                securityDnsChecks = securityDnsChecks,
                 partialNotes = notes,
                 checkedAtMs = System.currentTimeMillis(),
                 durationMs = (System.currentTimeMillis() - started).coerceAtLeast(1L)
@@ -225,6 +242,93 @@ object WebsiteTrustChecker {
             if (parsed != null) return parsed
         }
         return emptyList()
+    }
+
+    // =========================================================================
+    // 1b. Security DNS Consensus (Quad9, Cloudflare Security, AdGuard DNS)
+    // =========================================================================
+    private suspend fun fetchSecurityDnsConsensus(
+        host: String,
+        normalResolves: Boolean
+    ): List<SecurityDnsCheck> = coroutineScope {
+        val encoded = URLEncoder.encode(host, StandardCharsets.UTF_8.name())
+        val specs = listOf(
+            SecurityResolverSpec(
+                provider = "Quad9",
+                category = "Malware & Phishing",
+                url = "https://dns.quad9.net/dns-query?name=$encoded&type=A",
+                isMalwareFilter = true
+            ),
+            SecurityResolverSpec(
+                provider = "Cloudflare Security",
+                category = "Malware & Phishing",
+                url = "https://security.cloudflare-dns.com/dns-query?name=$encoded&type=A",
+                isMalwareFilter = true
+            ),
+            SecurityResolverSpec(
+                provider = "AdGuard DNS",
+                category = "Ads & Trackers",
+                url = "https://dns.adguard-dns.com/dns-query?name=$encoded&type=A",
+                isMalwareFilter = false
+            )
+        )
+        specs.map { spec ->
+            async { querySecurityResolver(spec, normalResolves) }
+        }.map { it.await() }
+    }
+
+    private data class SecurityResolverSpec(
+        val provider: String,
+        val category: String,
+        val url: String,
+        val isMalwareFilter: Boolean
+    )
+
+    private fun querySecurityResolver(
+        spec: SecurityResolverSpec,
+        normalResolves: Boolean
+    ): SecurityDnsCheck {
+        val req = Request.Builder()
+            .url(spec.url)
+            .header("Accept", "application/dns-json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val parsed = runCatching {
+            apiClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string() ?: return@use null
+                val obj = JSONObject(body)
+                val status = obj.optInt("Status", -1).takeIf { it >= 0 }
+                val comment = obj.optString("Comment", "")
+                val answers = obj.optJSONArray("Answer")
+                val ips = buildList {
+                    if (answers != null) {
+                        for (i in 0 until answers.length()) {
+                            val ans = answers.optJSONObject(i) ?: continue
+                            val data = ans.optString("data").trim()
+                            if (data.isNotEmpty()) add(data)
+                        }
+                    }
+                }
+                WebsiteTrustParser.classifySecurityDnsStatus(
+                    provider = spec.provider,
+                    category = spec.category,
+                    isMalwareFilter = spec.isMalwareFilter,
+                    normalResolves = normalResolves,
+                    dohStatusCode = status,
+                    answerIps = ips,
+                    comment = comment
+                )
+            }
+        }.getOrNull()
+        return parsed ?: WebsiteTrustParser.classifySecurityDnsStatus(
+            provider = spec.provider,
+            category = spec.category,
+            isMalwareFilter = spec.isMalwareFilter,
+            normalResolves = normalResolves,
+            dohStatusCode = null,
+            answerIps = emptyList()
+        )
     }
 
     // =========================================================================

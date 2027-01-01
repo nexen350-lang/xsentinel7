@@ -4,6 +4,8 @@ import com.quantum_prof.vtscansuite.offline.FileVerdict
 import com.quantum_prof.vtscansuite.offline.OfflineFileTypeDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -134,6 +136,84 @@ class OfflineFileTypeDetectorTest {
         val zstd = OfflineFileTypeDetector.detect(zstdHeader, "archive.zst", 512L)
         assertEquals("ZSTD", zstd.detected.shortName)
         assertEquals(FileVerdict.MATCH, zstd.verdict)
+    }
+
+    @Test
+    fun suggestsRenamedFilenamesForMissingAndWeirdExtensions() {
+        val pdfHeader = "%PDF-1.7\n".toByteArray(Charsets.US_ASCII)
+        val noExtPdf = OfflineFileTypeDetector.detect(pdfHeader, "mystery", 1024L)
+        assertEquals("mystery.pdf", OfflineFileTypeDetector.suggestRenamedFileName("mystery", noExtPdf.detected))
+        assertEquals("mystery.pdf", OfflineFileTypeDetector.suggestRenamedFileName("mystery.", noExtPdf.detected))
+        assertNull(OfflineFileTypeDetector.suggestRenamedFileName("report.pdf", noExtPdf.detected))
+        assertNull(OfflineFileTypeDetector.suggestRenamedFileName("REPORT.PDF", noExtPdf.detected))
+
+        val pngHeader = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val weirdExtPng = OfflineFileTypeDetector.detect(pngHeader, "scan.xyz", 512L)
+        assertEquals("scan.png", OfflineFileTypeDetector.suggestRenamedFileName("scan.xyz", weirdExtPng.detected))
+        assertEquals(FileVerdict.MISMATCH, weirdExtPng.verdict)
+
+        val unknown = OfflineFileTypeDetector.detect(byteArrayOf(0x01, 0x02, 0x03, 0x04), "blob", 4L)
+        assertNull(OfflineFileTypeDetector.suggestRenamedFileName("blob", unknown.detected))
+    }
+
+    @Test
+    fun buildsOpenGuidesAndBlocksRiskyOrSpoofedFiles() {
+        val pdfHeader = "%PDF-1.7\n".toByteArray(Charsets.US_ASCII)
+        val safePdf = OfflineFileTypeDetector.detect(pdfHeader, "doc_no_ext", 2048L)
+        val pdfGuide = OfflineFileTypeDetector.buildOpenGuide(safePdf)
+        assertTrue(pdfGuide.canOpenDirectly)
+        assertNull(pdfGuide.safetyWarning)
+        assertEquals("pdf", pdfGuide.suggestedExtension)
+        assertEquals("doc_no_ext.pdf", pdfGuide.suggestedFileName)
+        assertTrue(pdfGuide.recommendedApps.isNotEmpty())
+        assertTrue(pdfGuide.howToOpen.isNotBlank())
+
+        val jpegHeader = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val weirdJpg = OfflineFileTypeDetector.detect(jpegHeader, "photo.bin", 4096L)
+        val jpgGuide = OfflineFileTypeDetector.buildOpenGuide(weirdJpg)
+        assertTrue(jpgGuide.canOpenDirectly)
+        assertEquals("photo.jpg", jpgGuide.suggestedFileName)
+
+        val peHeader = byteArrayOf(0x4D, 0x5A, 0x90.toByte(), 0x00, 0x03, 0x00)
+        val spoofedExe = OfflineFileTypeDetector.detect(peHeader, "invoice.pdf", 4096L)
+        val exeGuide = OfflineFileTypeDetector.buildOpenGuide(spoofedExe)
+        assertFalse(exeGuide.canOpenDirectly)
+        assertNull(exeGuide.suggestedFileName)
+        assertNotNull(exeGuide.safetyWarning)
+
+        val zipHeader = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00)
+        val apk = OfflineFileTypeDetector.detect(
+            header = zipHeader,
+            fileName = "unknown_file",
+            fileSizeBytes = 10_000L,
+            zipEntryNames = listOf("AndroidManifest.xml")
+        )
+        val apkGuide = OfflineFileTypeDetector.buildOpenGuide(apk)
+        assertFalse(apkGuide.canOpenDirectly)
+        assertNull(apkGuide.suggestedFileName)
+        assertNotNull(apkGuide.safetyWarning)
+
+        val zipWithExe = OfflineFileTypeDetector.detect(
+            header = zipHeader,
+            fileName = "bundle.zip",
+            fileSizeBytes = 2048L,
+            zipEntryNames = listOf("readme.txt", "dropper.exe")
+        )
+        val zipGuide = OfflineFileTypeDetector.buildOpenGuide(zipWithExe)
+        assertTrue(zipGuide.canOpenDirectly)
+        assertNotNull(zipGuide.safetyWarning)
+
+        val rtlPdf = OfflineFileTypeDetector.detect(pdfHeader, "note\u202Efdp.exe", 512L)
+        val rtlGuide = OfflineFileTypeDetector.buildOpenGuide(rtlPdf)
+        assertFalse(rtlGuide.canOpenDirectly)
+        assertNotNull(rtlGuide.safetyWarning)
+        assertEquals("notefdp.pdf", rtlGuide.suggestedFileName)
+
+        val unknown = OfflineFileTypeDetector.detect(byteArrayOf(0x01, 0x02, 0x03, 0x04), "mystery", 4L)
+        val unknownGuide = OfflineFileTypeDetector.buildOpenGuide(unknown)
+        assertFalse(unknownGuide.canOpenDirectly)
+        assertNull(unknownGuide.suggestedExtension)
+        assertNull(unknownGuide.suggestedFileName)
     }
 }
 

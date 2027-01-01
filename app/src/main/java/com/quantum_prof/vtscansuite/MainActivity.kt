@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
 
     private var pendingExportMarkdown: String? = null
     private var shareNonce by mutableIntStateOf(0)
+    private var processTextTarget by mutableStateOf<String?>(null)
+    private var processTextNonce by mutableIntStateOf(0)
 
     private val exportMarkdownLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
@@ -144,6 +146,14 @@ class MainActivity : ComponentActivity() {
                         if (shareNonce > 0) {
                             showIntro = false
                             currentDashboardTab = DashboardSubScreen.Home
+                            viewModel.closeAllReports()
+                        }
+                    }
+
+                    LaunchedEffect(processTextNonce) {
+                        if (processTextNonce > 0 && !processTextTarget.isNullOrBlank()) {
+                            showIntro = false
+                            currentDashboardTab = DashboardSubScreen.WebsiteTrustCheck
                             viewModel.closeAllReports()
                         }
                     }
@@ -253,7 +263,10 @@ class MainActivity : ComponentActivity() {
                                 onFindSavedForUri = { uri -> viewModel.findSavedForUri(uri) },
                                 onFindSavedForUrl = { url, scans -> viewModel.findSavedForUrl(url, scans) },
                                 onDismissClipboard = { viewModel.dismissClipboardBanner() },
-                                onSubScreenChanged = { currentDashboardTab = it }
+                                onSubScreenChanged = { currentDashboardTab = it },
+                                initialTrustInput = processTextTarget,
+                                initialTrustNonce = processTextNonce,
+                                onInitialTrustConsumed = { processTextTarget = null }
                             )
                         }
                     }
@@ -381,6 +394,15 @@ class MainActivity : ComponentActivity() {
                             cm.setPrimaryClip(ClipData.newPlainText("Gemini Security Analysis", text))
                             Toast.makeText(context, "Analysis copied to clipboard", Toast.LENGTH_SHORT).show()
                         },
+                        onShareAnalysis = { text ->
+                            runCatching {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share AI Analysis"))
+                            }
+                        },
                         onReanalyze = {
                             if (exportTarget != null) {
                                 viewModel.reanalyzeReportWithAi(exportTarget, exportLabel)
@@ -426,22 +448,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        when (intent?.action) {
+            Intent.ACTION_PROCESS_TEXT -> {
+                val raw = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()
+                if (!raw.isNullOrEmpty()) {
+                    val detected = ScanTargetClassifier.detectExternalTarget(raw)?.normalized ?: raw
+                    processTextTarget = detected
+                    processTextNonce++
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                if (streamUri != null) {
+                    viewModel.scanUri(streamUri)
+                    shareNonce++
+                    return
+                }
 
-        val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-        if (streamUri != null) {
-            viewModel.scanUri(streamUri)
-            shareNonce++
-            return
-        }
-
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
-            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-        val detected = ScanTargetClassifier.detectExternalTarget(sharedText)
-        if (detected != null) {
-            viewModel.scanTarget(detected.normalized)
-            shareNonce++
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                val detected = ScanTargetClassifier.detectExternalTarget(sharedText)
+                if (detected != null) {
+                    viewModel.scanTarget(detected.normalized)
+                    shareNonce++
+                }
+            }
         }
     }
 

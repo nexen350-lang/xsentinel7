@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -120,6 +121,7 @@ sealed interface AiAnalysisState {
 fun AiAnalysisDialog(
     state: AiAnalysisState,
     onCopyAnalysis: (String) -> Unit,
+    onShareAnalysis: (String) -> Unit = {},
     onReanalyze: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -374,50 +376,69 @@ fun AiAnalysisDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color(0x990A0B0F))
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             val copyBorder by animateColorAsState(
-                                targetValue = if (copied) AppleGreen.copy(alpha = 0.6f) else AmoledDivider,
+                                targetValue = if (copied) AppleGreen.copy(alpha = 0.65f) else AmoledDivider,
                                 label = "copyBorder"
                             )
-                            FlatOutlinedButton(
-                                text = if (copied) "Copied" else "Copy",
-                                icon = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                contentColor = if (copied) AppleGreen else AppleBlue,
-                                borderColor = copyBorder,
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 12.dp,
-                                fontSize = 13.5.sp,
-                                iconSize = 15.dp,
-                                iconSpacing = 5.dp,
+                            IconButton(
                                 onClick = {
                                     copied = true
                                     onCopyAnalysis(state.analysis)
                                 },
-                                modifier = Modifier.weight(0.95f)
-                            )
-                            FlatOutlinedButton(
-                                text = "Refresh",
-                                icon = Icons.Default.Refresh,
-                                contentColor = Color(0xFF9CD2FF),
-                                borderColor = AmoledDivider,
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 12.dp,
-                                fontSize = 13.5.sp,
-                                iconSize = 15.dp,
-                                iconSpacing = 5.dp,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(if (copied) AppleGreen.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, copyBorder, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription = if (copied) "Copied" else "Copy",
+                                    tint = if (copied) AppleGreen else AppleBlue,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onShareAnalysis(state.analysis) },
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, AmoledDivider, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share",
+                                    tint = AmoledTextPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            IconButton(
                                 onClick = onReanalyze,
-                                modifier = Modifier.weight(1.15f)
-                            )
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, AmoledDivider, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh",
+                                    tint = Color(0xFF9CD2FF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(2.dp))
                             FlatButton(
                                 text = "Done",
                                 onClick = onDismiss,
                                 containerColor = AppleBlue,
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 12.dp,
-                                fontSize = 13.5.sp,
-                                modifier = Modifier.weight(0.85f)
+                                verticalPadding = 13.dp,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -1092,7 +1113,8 @@ private fun parseInlineMarkdown(text: String): AnnotatedString = buildAnnotatedS
                         fontSize = 13.sp
                     )
                 ) {
-                    append(" ${text.substring(i + 1, end)} ")
+                    // Isolate LTR code spans so punctuation inside Arabic RTL text keeps natural order
+                    append("\u2066 ${text.substring(i + 1, end)} \u2069")
                 }
                 i = end + 1
                 continue

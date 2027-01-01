@@ -18,6 +18,15 @@ data class DetectedFormat(
     val isExecutableOrRisky: Boolean = false
 )
 
+data class FileOpenGuide(
+    val recommendedApps: List<String>,
+    val howToOpen: String,
+    val suggestedExtension: String?,
+    val suggestedFileName: String?,
+    val canOpenDirectly: Boolean,
+    val safetyWarning: String? = null
+)
+
 data class FileTypeInspection(
     val fileName: String,
     val claimedExtension: String?,
@@ -534,5 +543,143 @@ object OfflineFileTypeDetector {
             offset += 8
         }
         return sb.toString()
+    }
+
+    fun suggestRenamedFileName(fileName: String, detected: DetectedFormat): String? {
+        val primaryExt = detected.expectedExtensions.firstOrNull { it.isNotBlank() } ?: return null
+        val cleanName = fileName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .filter { it !in BIDI_AND_INVISIBLE_CHARS }
+            .trim()
+        val claimedExt = extractExtension(cleanName)
+        if (claimedExt != null && claimedExt in detected.expectedExtensions && cleanName == fileName.substringAfterLast('/').substringAfterLast('\\').trim()) {
+            return null
+        }
+        val base = when {
+            claimedExt != null -> cleanName.substringBeforeLast('.')
+            else -> cleanName.trimEnd('.')
+        }.trim()
+        val safeBase = if (base.isEmpty()) "file" else base
+        return "$safeBase.$primaryExt"
+    }
+
+    fun buildOpenGuide(inspection: FileTypeInspection): FileOpenGuide {
+        val detected = inspection.detected
+        val isRisky = detected.isExecutableOrRisky
+        val isSpoofed = inspection.verdict == FileVerdict.SPOOFED
+        val primaryExt = detected.expectedExtensions.firstOrNull { it.isNotBlank() }
+        val suggestedName = if (isRisky) null else suggestRenamedFileName(inspection.fileName, detected)
+
+        val guidePair: Pair<List<String>, String> = when (detected.shortName) {
+            // Executables, packages & scripts (analysis only)
+            "APK" -> listOf("Sentinel APK Inspector", "ZArchiver (inspect)", "jadx (desktop)") to
+                "This is an Android app package. Only install APKs from trusted sources; if you received it unexpectedly or without a proper .apk name, inspect its contents or scan it on VirusTotal first."
+            "JAR" -> listOf("Java Runtime (desktop)", "7-Zip / ZArchiver (inspect)", "jadx") to
+                "Java archives can run code on computers. Inspect it like a ZIP archive using ZArchiver or 7-Zip instead of launching it directly."
+            "PE/EXE" -> listOf("VirusTotal Scan", "7-Zip (inspect)", "Windows (trusted only)") to
+                "This is a Windows executable/DLL and cannot run on Android. Do not run it on a PC unless you trust the source—scan its hash on VirusTotal first."
+            "ELF" -> listOf("VirusTotal Scan", "Hex Viewer", "readelf / Ghidra (desktop)") to
+                "This is a Linux/Android native binary. It is not meant to be opened by normal user apps; inspect it safely with binary analysis tools or scan it first."
+            "DEX", "ODEX" -> listOf("jadx (desktop)", "APKTool", "VirusTotal Scan") to
+                "This is Android Dalvik bytecode extracted from an app package. Normal apps cannot open it; inspect it with jadx on a computer."
+            "CLASS" -> listOf("jd-gui / jadx (desktop)", "CFR Decompiler", "Hex Viewer") to
+                "This is compiled Java bytecode (or a fat macOS binary). Open it only inside a decompiler or binary analyzer."
+            "Mach-O" -> listOf("VirusTotal Scan", "otool / Ghidra (desktop)", "Hex Viewer") to
+                "This is a macOS/iOS native binary and cannot run on Android. Analyze it on a desktop or scan it on VirusTotal."
+            "WASM" -> listOf("WebAssembly Studio", "wabt / wasm2wat (desktop)", "Hex Viewer") to
+                "This is a compiled WebAssembly binary module. Inspect it using WebAssembly developer tools rather than opening it directly."
+            "Script" -> listOf("QuickEdit (view as text)", "Acode", "Notepad++ / VS Code") to
+                "This is an executable shell or scripting file. View it as plain text only—do not run it unless you understand and trust every line."
+            "LNK" -> listOf("VirusTotal Scan", "Hex Viewer", "LECmd (desktop)") to
+                "This is a Windows shortcut file, which can point to hidden commands on a PC. Do not double-click it on Windows; scan it first."
+
+            // Documents & Databases
+            "PDF" -> listOf("Google Drive PDF Viewer", "Adobe Acrobat", "MuPDF / Librera") to
+                "Save a copy ending in .pdf or tap Open with… to view it in any PDF reader."
+            "DOCX" -> listOf("Microsoft Word", "Google Docs", "Collabora Office") to
+                "Save a copy ending in .docx or open it directly in Word, Google Docs, or LibreOffice."
+            "XLSX" -> listOf("Microsoft Excel", "Google Sheets", "Collabora Office") to
+                "Save a copy ending in .xlsx or open it directly in Excel, Google Sheets, or LibreOffice."
+            "PPTX" -> listOf("Microsoft PowerPoint", "Google Slides", "Collabora Office") to
+                "Save a copy ending in .pptx or open it directly in PowerPoint, Google Slides, or LibreOffice."
+            "OLE2" -> listOf("Microsoft Office", "Google Docs/Sheets/Slides", "LibreOffice") to
+                "This is a legacy Microsoft Office container (.doc, .xls, or .ppt). Try saving it as .doc first; if it fails, try .xls or .ppt in Office or LibreOffice."
+            "RTF" -> listOf("Google Docs", "Microsoft Word", "QuickEdit") to
+                "Save a copy ending in .rtf and open it in a document viewer or text editor."
+            "EPUB" -> listOf("ReadEra", "Google Play Books", "Librera / Moon+ Reader") to
+                "This is an e-book. Save a copy ending in .epub and open it in any e-book reader app."
+            "SQLite" -> listOf("SQLite Viewer", "DB Browser for SQLite (desktop)", "aShell / Termux") to
+                "This is a local SQLite database. Save a copy ending in .db and open it with a SQLite viewer app or DB Browser on a computer."
+
+            // Images
+            "PNG", "JPEG", "GIF", "WEBP", "BMP" -> listOf("Google Photos", "Gallery", "Fossify Gallery") to
+                "Save a copy with the .$primaryExt extension so gallery apps index it, or tap Open with… to view it right away."
+            "ICO" -> listOf("Google Photos", "Fossify Gallery", "IrfanView / GIMP (desktop)") to
+                "This is an icon image. Save a copy ending in .ico and open it in a gallery viewer or image editor."
+            "TIFF" -> listOf("Fossify Gallery", "Adobe Photoshop / Snapseed", "IrfanView (desktop)") to
+                "TIFF is a high-detail image format. Save it as .tiff; some built-in galleries may need a dedicated viewer."
+            "PSD" -> listOf("Photopea (web)", "Adobe Photoshop", "GIMP / Krita (desktop)") to
+                "This is a layered Photoshop file. Save a copy ending in .psd and open it in Photopea, Photoshop, GIMP, or Krita."
+            "HEIC", "AVIF" -> listOf("Google Photos", "Fossify Gallery", "VLC") to
+                "This is a modern high-efficiency photo format. Save it as .$primaryExt and open it in Google Photos or an up-to-date gallery app."
+            "SVG" -> listOf("Chrome / Firefox", "SVG Viewer", "Inkscape (desktop)") to
+                "SVG is a vector image stored as XML text. Save it as .svg and open it in a browser or vector editor."
+
+            // Archives
+            "ZIP" -> listOf("ZArchiver", "RAR", "Files by Google / 7-Zip") to
+                "Save a copy ending in .zip and extract or inspect it with ZArchiver, Files, or 7-Zip before opening anything inside."
+            "RAR", "7z" -> listOf("ZArchiver", "RAR", "7-Zip (desktop)") to
+                "Save a copy ending in .$primaryExt and extract it with ZArchiver, RAR, or 7-Zip."
+            "GZIP", "BZIP2", "XZ", "ZSTD", "LZ4", "CAB", "TAR" -> listOf("ZArchiver", "7-Zip (desktop)", "Termux") to
+                "This is a compressed archive/stream. Save a copy ending in .$primaryExt and open it with ZArchiver (Android) or 7-Zip (desktop)."
+
+            // Network, Metadata & Certificates
+            "PCAPNG", "PCAP" -> listOf("Wireshark (desktop)", "PCAPdroid", "tshark") to
+                "This is a network packet capture file. Save it as .$primaryExt and analyze it in Wireshark on a computer or a PCAP viewer."
+            "TORRENT" -> listOf("LibreTorrent", "Flud", "qBittorrent (desktop)") to
+                "This is a BitTorrent metadata file (it does not contain the actual media). Save it as .torrent and open it in a torrent client."
+            "PEM" -> listOf("QuickEdit / Notepad++", "OpenSSL (desktop)", "KeyStore Explorer") to
+                "This is a text-encoded certificate or key block. Open it in a text editor or certificate tool to inspect—never share private key files."
+
+            // Media
+            "MP4", "MOV", "MKV/WebM", "AVI" -> listOf("VLC", "MX Player", "MPV") to
+                "Save a copy ending in .$primaryExt and open it in VLC or another video player (VLC handles almost all codecs)."
+            "WAV", "MP3", "OGG", "FLAC", "M4A" -> listOf("VLC", "Musicolet", "Google Files / MPV") to
+                "Save a copy ending in .$primaryExt and play it with VLC or your music player."
+
+            // Text & Markup
+            "HTML" -> listOf("Chrome / Firefox", "QuickEdit", "VS Code") to
+                "Save a copy ending in .html to view it in a browser, or inspect its source code safely in a text editor first."
+            "XML", "JSON", "Text", "UTF-8 BOM" -> listOf("QuickEdit", "Acode", "VS Code / Notepad++") to
+                "This is readable text/data. Save a copy ending in .$primaryExt and open it with any code or text editor."
+
+            // Fallback
+            else -> listOf("Hex Viewer", "VirusTotal Scan", "TrID / file (desktop)") to
+                "The format could not be identified by its magic bytes. It may be encrypted, corrupted, or a proprietary app file—check the Hex Dump below or scan it on VirusTotal."
+        }
+
+        val safetyWarning = when {
+            isSpoofed && isRisky ->
+                "Direct open is blocked: this file is disguised as a harmless type, but its real signature is ${detected.shortName}. Do not open or rename it to run it—scan it on VirusTotal first."
+            isSpoofed ->
+                "Direct open is blocked: this filename contains suspicious spoofing characters or a double extension. Inspect the warnings below before opening."
+            isRisky ->
+                "Direct open is disabled for safety: ${detected.shortName} files can contain executable code or scripts. Only inspect with safe analysis tools."
+            detected.shortName == "ZIP" && inspection.zipRiskyEntries.isNotEmpty() ->
+                "This archive contains executable/package files (${inspection.zipRiskyEntries.joinToString(", ").take(80)}). Inspect the entries before extracting or opening anything."
+            else -> null
+        }
+
+        val canOpenDirectly = !isRisky && !isSpoofed && detected.shortName != "Unknown"
+
+        return FileOpenGuide(
+            recommendedApps = guidePair.first,
+            howToOpen = guidePair.second,
+            suggestedExtension = primaryExt,
+            suggestedFileName = suggestedName,
+            canOpenDirectly = canOpenDirectly,
+            safetyWarning = safetyWarning
+        )
     }
 }

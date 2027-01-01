@@ -179,4 +179,110 @@ class WebsiteTrustParserTest {
         assertTrue(md.contains("# Website Trust Check — example.com"))
         assertTrue(md.contains("**Trust Score:**"))
     }
+
+    @Test
+    fun classifiesSecurityDnsConsensusCorrectly() {
+        val blockedNx = WebsiteTrustParser.classifySecurityDnsStatus(
+            provider = "Quad9",
+            category = "Malware & Phishing",
+            isMalwareFilter = true,
+            normalResolves = true,
+            dohStatusCode = 3,
+            answerIps = emptyList()
+        )
+        assertEquals(com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.BLOCKED, blockedNx.status)
+
+        val sinkholed = WebsiteTrustParser.classifySecurityDnsStatus(
+            provider = "Cloudflare Security",
+            category = "Malware & Phishing",
+            isMalwareFilter = true,
+            normalResolves = true,
+            dohStatusCode = 0,
+            answerIps = listOf("0.0.0.0")
+        )
+        assertEquals(com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.BLOCKED, sinkholed.status)
+
+        val nonexistent = WebsiteTrustParser.classifySecurityDnsStatus(
+            provider = "Quad9",
+            category = "Malware & Phishing",
+            isMalwareFilter = true,
+            normalResolves = false,
+            dohStatusCode = 3,
+            answerIps = emptyList()
+        )
+        assertEquals(com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.UNAVAILABLE, nonexistent.status)
+
+        val allowed = WebsiteTrustParser.classifySecurityDnsStatus(
+            provider = "AdGuard DNS",
+            category = "Ads & Trackers",
+            isMalwareFilter = false,
+            normalResolves = true,
+            dohStatusCode = 0,
+            answerIps = listOf("93.184.216.34")
+        )
+        assertEquals(com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.ALLOWED, allowed.status)
+    }
+
+    @Test
+    fun malwareDnsBlockLowersScoreAndAdGuardTriggersTrackerAdvice() {
+        val offline = OfflineUrlInspector.inspect("https://example.com")
+        val malwareBlock = listOf(
+            com.quantum_prof.vtscansuite.osint.SecurityDnsCheck(
+                provider = "Quad9",
+                category = "Malware & Phishing",
+                status = com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.BLOCKED,
+                isMalwareFilter = true
+            ),
+            com.quantum_prof.vtscansuite.osint.SecurityDnsCheck(
+                provider = "Cloudflare Security",
+                category = "Malware & Phishing",
+                status = com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.BLOCKED,
+                isMalwareFilter = true
+            )
+        )
+        val (malScore, malVerdict, _) = WebsiteTrustParser.evaluateTrust(
+            offlineInspection = offline,
+            dns = DnsSummary(aRecords = listOf("1.2.3.4")),
+            rdap = null,
+            internetDb = null,
+            tls = null,
+            httpAudit = null,
+            domainRole = DomainRoleHint.NORMAL,
+            securityDnsChecks = malwareBlock
+        )
+        assertEquals(TrustVerdict.SUSPICIOUS, malVerdict)
+        assertTrue(malScore <= 35)
+        assertTrue(
+            WebsiteTrustParser.buildNextDnsAdvice(malVerdict, DomainRoleHint.NORMAL, null, malwareBlock)
+                .contains("Keep blocked", ignoreCase = true)
+        )
+
+        val adBlock = listOf(
+            com.quantum_prof.vtscansuite.osint.SecurityDnsCheck(
+                provider = "AdGuard DNS",
+                category = "Ads & Trackers",
+                status = com.quantum_prof.vtscansuite.osint.SecurityDnsStatus.BLOCKED,
+                isMalwareFilter = false
+            )
+        )
+        val adAdvice = WebsiteTrustParser.buildNextDnsAdvice(TrustVerdict.TRUSTED, DomainRoleHint.NORMAL, null, adBlock)
+        assertTrue(adAdvice.contains("Advertising", ignoreCase = true))
+
+        val exported = com.quantum_prof.vtscansuite.osint.WebsiteTrustStore.exportNotesMarkdown(
+            listOf(
+                com.quantum_prof.vtscansuite.osint.NextDnsDomainNote(
+                    domain = "ads.example.com",
+                    decision = com.quantum_prof.vtscansuite.osint.NextDnsDecision.BLOCK,
+                    note = "Safe to block"
+                ),
+                com.quantum_prof.vtscansuite.osint.NextDnsDomainNote(
+                    domain = "auth.bank.com",
+                    decision = com.quantum_prof.vtscansuite.osint.NextDnsDecision.ALLOW
+                )
+            )
+        )
+        assertTrue(exported.contains("## Block (1)"))
+        assertTrue(exported.contains("`ads.example.com` — Safe to block"))
+        assertTrue(exported.contains("## Allow (1)"))
+    }
 }

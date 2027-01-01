@@ -60,6 +60,20 @@ data class DnsSummary(
     val hasEmailAuth: Boolean get() = !spfRecord.isNullOrBlank() || !dmarcRecord.isNullOrBlank()
 }
 
+enum class SecurityDnsStatus(val label: String) {
+    ALLOWED("Allowed"),
+    BLOCKED("Blocked"),
+    UNAVAILABLE("No data")
+}
+
+data class SecurityDnsCheck(
+    val provider: String,
+    val category: String,
+    val status: SecurityDnsStatus,
+    val detail: String = "",
+    val isMalwareFilter: Boolean = true
+)
+
 data class IpIntelInfo(
     val ip: String,
     val org: String? = null,
@@ -137,6 +151,7 @@ data class WebsiteTrustReport(
     val internetDb: InternetDbSummary?,
     val tls: TlsCertInfo?,
     val httpAudit: HttpHeaderAudit?,
+    val securityDnsChecks: List<SecurityDnsCheck> = emptyList(),
     val partialNotes: List<String>,
     val checkedAtMs: Long,
     val durationMs: Long
@@ -332,7 +347,8 @@ object WebsiteTrustParser {
         internetDb: InternetDbSummary?,
         tls: TlsCertInfo?,
         httpAudit: HttpHeaderAudit?,
-        domainRole: DomainRoleHint
+        domainRole: DomainRoleHint,
+        securityDnsChecks: List<SecurityDnsCheck> = emptyList()
     ): Triple<Int, TrustVerdict, List<TrustSignal>> {
         var score = 75
         val signals = mutableListOf<TrustSignal>()
@@ -539,7 +555,33 @@ object WebsiteTrustParser {
             }
         }
 
-        // 7. NextDNS tracking hint
+        // 7. Security DNS Consensus (Quad9 / Cloudflare Security / AdGuard DNS)
+        val malwareBlockers = securityDnsChecks.filter {
+            it.isMalwareFilter && it.status == SecurityDnsStatus.BLOCKED
+        }
+        if (malwareBlockers.isNotEmpty()) {
+            val penalty = if (malwareBlockers.size >= 2) -40 else -28
+            score += penalty
+            signals += TrustSignal(
+                title = "Blocked by security DNS (${malwareBlockers.joinToString(", ") { it.provider }})",
+                detail = "Flagged by public threat-blocking resolvers as potentially malicious or phishing.",
+                severity = OfflineRiskLevel.HIGH,
+                scoreDelta = penalty
+            )
+        }
+        val adBlockers = securityDnsChecks.filter {
+            !it.isMalwareFilter && it.status == SecurityDnsStatus.BLOCKED
+        }
+        if (adBlockers.isNotEmpty()) {
+            signals += TrustSignal(
+                title = "Blocked by ad/tracker filter (${adBlockers.joinToString(", ") { it.provider }})",
+                detail = "Identified on common advertising or tracking blocklists — usually safe to block in NextDNS.",
+                severity = OfflineRiskLevel.LOW,
+                scoreDelta = 0
+            )
+        }
+
+        // 8. NextDNS tracking hint
         if (domainRole == DomainRoleHint.AD_NETWORK || domainRole == DomainRoleHint.TRACKER) {
             signals += TrustSignal(
                 title = domainRole.label,
@@ -551,7 +593,8 @@ object WebsiteTrustParser {
 
         val finalScore = score.coerceIn(0, 100)
         val verdict = when {
-            dns != null && !dns.hasIp && dns.cnameRecords.isEmpty() && tls == null && httpAudit == null ->
+            dns != null && !dns.hasIp && dns.cnameRecords.isEmpty() && tls == null && httpAudit == null &&
+                securityDnsChecks.none { it.status == SecurityDnsStatus.BLOCKED } ->
                 TrustVerdict.UNREACHABLE
             finalScore >= 75 -> TrustVerdict.TRUSTED
             finalScore >= 45 -> TrustVerdict.CAUTION
@@ -564,23 +607,96 @@ object WebsiteTrustParser {
         return Triple(finalScore, verdict, sortedSignals)
     }
 
-    fun buildNextDnsAdvice(verdict: TrustVerdict, role: DomainRoleHint, rdap: RdapInfo?): String = when {
-        verdict == TrustVerdict.SUSPICIOUS ->
-            "Keep blocked in NextDNS. Multiple trust or safety warnings were found."
-        role == DomainRoleHint.AD_NETWORK ->
-            "Advertising domain — usually safe to block in NextDNS."
-        role == DomainRoleHint.TRACKER ->
-            "Tracking/telemetry subdomain — usually safe to block unless a feature breaks."
-        role == DomainRoleHint.PUSH_CRASH ->
-            "Analytics or crash-reporting endpoint — optional to block for extra privacy."
-        verdict == TrustVerdict.CAUTION && rdap?.ageDays != null && rdap.ageDays < 90 ->
-            "Review carefully before allowing — this domain is relatively new."
-        verdict == TrustVerdict.UNREACHABLE ->
-            "Domain does not currently resolve. Safe to leave blocked if unused."
-        verdict == TrustVerdict.CAUTION ->
-            "Some checks raised warnings — allow only if you recognize the service."
-        else ->
-            "Looks legitimate and established — generally safe to allow in NextDNS."
+    fun classifySecurityDnsStatus(
+        provider: String,
+        category: String,
+        isMalwareFilter: Boolean,
+        normalResolves: Boolean,
+        dohStatusCode: Int?,
+        answerIps: List<String>,
+        comment: String = ""
+    ): SecurityDnsCheck {
+        if (dohStatusCode == null) {
+            return SecurityDnsCheck(
+                provider = provider,
+                category = category,
+                status = SecurityDnsStatus.UNAVAILABLE,
+                detail = "Resolver did not answer",
+                isMalwareFilter = isMalwareFilter
+            )
+        }
+        val lowerComment = comment.lowercase(Locale.US)
+        val sinkholeIps = setOf("0.0.0.0", "::", "127.0.0.1", "::1")
+        val hasSinkhole = answerIps.any { it.trim() in sinkholeIps }
+        val commentBlocked = lowerComment.contains("blocked") ||
+            lowerComment.contains("malware") ||
+            lowerComment.contains("phishing") ||
+            lowerComment.contains("filtered")
+        val isBlocked = hasSinkhole || commentBlocked || (normalResolves && dohStatusCode == 3)
+        return when {
+            isBlocked -> SecurityDnsCheck(
+                provider = provider,
+                category = category,
+                status = SecurityDnsStatus.BLOCKED,
+                detail = when {
+                    hasSinkhole -> "Sinkholed (${answerIps.firstOrNull { it.trim() in sinkholeIps }.orEmpty()})"
+                    commentBlocked -> "Filtered by resolver policy"
+                    else -> "NXDOMAIN while normal DNS resolves"
+                },
+                isMalwareFilter = isMalwareFilter
+            )
+            dohStatusCode == 0 && answerIps.isNotEmpty() -> SecurityDnsCheck(
+                provider = provider,
+                category = category,
+                status = SecurityDnsStatus.ALLOWED,
+                detail = "Resolves normally",
+                isMalwareFilter = isMalwareFilter
+            )
+            !normalResolves && dohStatusCode == 3 -> SecurityDnsCheck(
+                provider = provider,
+                category = category,
+                status = SecurityDnsStatus.UNAVAILABLE,
+                detail = "Domain does not exist",
+                isMalwareFilter = isMalwareFilter
+            )
+            else -> SecurityDnsCheck(
+                provider = provider,
+                category = category,
+                status = SecurityDnsStatus.ALLOWED,
+                detail = "Not flagged",
+                isMalwareFilter = isMalwareFilter
+            )
+        }
+    }
+
+    fun buildNextDnsAdvice(
+        verdict: TrustVerdict,
+        role: DomainRoleHint,
+        rdap: RdapInfo?,
+        securityDnsChecks: List<SecurityDnsCheck> = emptyList()
+    ): String {
+        val malwareBlocked = securityDnsChecks.any { it.isMalwareFilter && it.status == SecurityDnsStatus.BLOCKED }
+        val adBlocked = securityDnsChecks.any { !it.isMalwareFilter && it.status == SecurityDnsStatus.BLOCKED }
+        return when {
+            malwareBlocked ->
+                "Keep blocked in NextDNS. Threat-blocking DNS resolver(s) actively block this domain."
+            verdict == TrustVerdict.SUSPICIOUS ->
+                "Keep blocked in NextDNS. Multiple trust or safety warnings were found."
+            role == DomainRoleHint.AD_NETWORK || adBlocked ->
+                "Advertising or tracking domain — usually safe to block in NextDNS."
+            role == DomainRoleHint.TRACKER ->
+                "Tracking/telemetry subdomain — usually safe to block unless a feature breaks."
+            role == DomainRoleHint.PUSH_CRASH ->
+                "Analytics or crash-reporting endpoint — optional to block for extra privacy."
+            verdict == TrustVerdict.CAUTION && rdap?.ageDays != null && rdap.ageDays < 90 ->
+                "Review carefully before allowing — this domain is relatively new."
+            verdict == TrustVerdict.UNREACHABLE ->
+                "Domain does not currently resolve. Safe to leave blocked if unused."
+            verdict == TrustVerdict.CAUTION ->
+                "Some checks raised warnings — allow only if you recognize the service."
+            else ->
+                "Looks legitimate and established — generally safe to allow in NextDNS."
+        }
     }
 
     fun formatMarkdownReport(report: WebsiteTrustReport): String = buildString {
@@ -629,6 +745,14 @@ object WebsiteTrustParser {
             h.pageTitle?.let { appendLine("- Title: $it") }
             h.server?.let { appendLine("- Server: $it") }
             appendLine("- Security headers: ${h.securityHeaderCount}/5")
+            appendLine()
+        }
+        if (report.securityDnsChecks.isNotEmpty()) {
+            appendLine("## Security DNS Consensus")
+            report.securityDnsChecks.forEach { chk ->
+                val detailSuffix = if (chk.detail.isNotBlank()) " — ${chk.detail}" else ""
+                appendLine("- **${chk.provider}** (${chk.category}): ${chk.status.label}$detailSuffix")
+            }
             appendLine()
         }
         if (report.signals.isNotEmpty()) {
