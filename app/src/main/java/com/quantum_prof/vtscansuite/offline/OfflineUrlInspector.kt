@@ -359,8 +359,10 @@ object OfflineUrlInspector {
 
     private fun tryDecodeJwt(value: String): String? {
         val segments = value.split('.')
-        if (segments.size != 3 || segments.any { it.length < 4 }) return null
+        if (segments.size != 3) return null
+        if (segments[0].length < 4 || segments[1].length < 4) return null
         if (!segments[0].startsWith("eyJ")) return null
+        if (!segments[2].all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '=' }) return null
         val header = decodeBase64UrlJson(segments[0]) ?: return null
         val payload = decodeBase64UrlJson(segments[1]) ?: return null
         if (!header.startsWith("{") || !payload.startsWith("{")) return null
