@@ -55,4 +55,25 @@ class OfflineTrackerDatabaseTest {
         assertFalse(OfflineTrackerDatabase.containsAscii(haystack, "defg".toByteArray(Charsets.US_ASCII)))
         assertFalse(OfflineTrackerDatabase.containsAscii(haystack, "xyz".toByteArray(Charsets.US_ASCII)))
     }
+
+    @Test
+    fun detectsExpandedSignaturesAndComputesPrivacyScore() {
+        val cleanScore = OfflineTrackerDatabase.computePrivacyScore(emptyList())
+        assertEquals(100, cleanScore)
+        assertEquals("Very Clean", OfflineTrackerDatabase.privacyLabel(cleanScore))
+
+        val sample = "Lcom/fullstory/FS; Lcom/criteo/publisher/Criteo; Lco/ab180/airbridge/Airbridge;"
+            .toByteArray(Charsets.US_ASCII)
+        val matches = OfflineTrackerDatabase.scanSingleBuffer(sample, "classes.dex")
+        val ids = matches.map { it.signature.id }.toSet()
+
+        assertTrue(ids.contains("fullstory"))
+        assertTrue(ids.contains("criteo"))
+        assertTrue(ids.contains("airbridge"))
+
+        val score = OfflineTrackerDatabase.computePrivacyScore(matches)
+        assertEquals(48, score)
+        assertEquals("Heavy Tracking", OfflineTrackerDatabase.privacyLabel(score))
+    }
 }
+

@@ -22,29 +22,37 @@ data class UrlInspectionResult(
     val original: String,
     val normalized: String,
     val cleanedUrl: String,
+    val defangedUrl: String = "",
     val removedTrackers: List<String>,
     val scheme: String,
     val host: String,
     val port: Int?,
     val path: String,
+    val fragment: String? = null,
     val decodedParams: List<Pair<String, String>>,
+    val embeddedUrls: List<String> = emptyList(),
     val riskLevel: OfflineRiskLevel,
     val findings: List<UrlFinding>
 )
 
 /**
- * Pure JVM offline URL risk inspector and tracking-parameter cleaner.
+ * Pure JVM offline URL risk inspector, defanger/refanger, JWT decoder, and tracking-parameter cleaner.
  * Never opens network connections.
  */
 object OfflineUrlInspector {
 
-    private val TRACKING_PARAM_PREFIXES = listOf("utm_", "mc_", "oly_", "hsa_", "_hs")
+    private val TRACKING_PARAM_PREFIXES = listOf("utm_", "mc_", "oly_", "hsa_", "_hs", "pk_", "mtm_", "sc_")
     private val TRACKING_PARAMS = setOf(
         "fbclid", "gclid", "gbraid", "wbraid", "dclid", "yclid", "msclkid",
         "twclid", "ttclid", "li_fat_id", "igshid", "igsh", "si", "spm",
         "ref_src", "ref_url", "mkt_tok", "vero_id", "wickedid", "rb_clickid",
         "s_kwcid", "guccounter", "guce_referrer", "guce_referrer_sig", "scid",
-        "icid", "trk", "tracking_id", "fb_action_ids", "fb_action_types"
+        "icid", "trk", "tracking_id", "fb_action_ids", "fb_action_types",
+        "feature", "share_id", "mibextid", "s", "t", "_r", "_t", "ref",
+        "source", "srsltid", "ck_subscriber_id", "ml_subscriber"
+    )
+    private val AGGRESSIVE_REFERRAL_PARAMS = setOf(
+        "tag", "aff", "affiliate", "campaign", "medium", "src", "origin", "from", "channel"
     )
 
     private val SHORTENER_HOSTS = setOf(
@@ -66,10 +74,48 @@ object OfflineUrlInspector {
     private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
     private val BASE64_CANDIDATE_REGEX = Regex("^[A-Za-z0-9+/=_-]{16,}$")
 
-    fun inspect(rawInput: String): UrlInspectionResult {
+    fun refang(raw: String): String = raw.trim()
+        .replace("hxxps://", "https://", ignoreCase = true)
+        .replace("hxxp://", "http://", ignoreCase = true)
+        .replace("fxp://", "ftp://", ignoreCase = true)
+        .replace("[.]", ".")
+        .replace("(.)", ".")
+        .replace("[:]", ":")
+        .replace("[dot]", ".", ignoreCase = true)
+
+    fun defang(url: String): String {
+        val trimmed = url.trim()
+        val withScheme = trimmed
+            .replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "hxxps://")
+            .replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "hxxp://")
+        val schemeSplit = withScheme.indexOf("://")
+        return if (schemeSplit >= 0) {
+            val prefix = withScheme.substring(0, schemeSplit + 3)
+            val rest = withScheme.substring(schemeSplit + 3)
+            val hostEnd = rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it }
+            val host = rest.substring(0, hostEnd).replace(".", "[.]")
+            prefix + host + rest.substring(hostEnd)
+        } else {
+            withScheme.replace(".", "[.]")
+        }
+    }
+
+    fun inspect(
+        rawInput: String,
+        extraTrackingParams: Set<String> = emptySet(),
+        aggressiveClean: Boolean = false
+    ): UrlInspectionResult {
         val original = rawInput.trim()
-        val normalized = ScanTargetClassifier.normalizeUrl(original)
+        val refanged = refang(original)
+        val normalized = ScanTargetClassifier.normalizeUrl(refanged)
         val findings = mutableListOf<UrlFinding>()
+        if (refanged != original) {
+            findings += UrlFinding(
+                title = "Refanged defanged URL",
+                detail = "Input used defanged notation (e.g. hxxps / [.]) and was restored for inspection.",
+                severity = OfflineRiskLevel.LOW
+            )
+        }
 
         val parsed = runCatching { URI(normalized) }.getOrNull()
         val rawAuthority = extractRawAuthority(normalized)
@@ -214,10 +260,11 @@ object OfflineUrlInspector {
             )
         }
 
-        // 10. Query parsing: clean tracking parameters + inspect encoded/Base64 values
+        // 10. Query parsing: clean tracking parameters + inspect encoded/Base64/JWT values
         val removedTrackers = mutableListOf<String>()
         val keptQueryParts = mutableListOf<String>()
         val decodedParams = mutableListOf<Pair<String, String>>()
+        val embeddedUrls = mutableListOf<String>()
 
         if (!rawQuery.isNullOrBlank()) {
             val parts = rawQuery.split('&').filter { it.isNotEmpty() }
@@ -228,28 +275,38 @@ object OfflineUrlInspector {
                 val valDecoded = safeUrlDecode(rawVal)
                 decodedParams += keyDecoded to valDecoded
 
-                if (isTrackingParam(keyDecoded)) {
+                if (isTrackingParam(keyDecoded, extraTrackingParams, aggressiveClean)) {
                     removedTrackers += keyDecoded
                 } else {
                     keptQueryParts += part
                 }
 
-                // Check for nested redirect URL or Base64 payload
+                // Check for nested redirect URL, JWT, or Base64 payload
                 if (valDecoded.startsWith("http://", ignoreCase = true) ||
                     valDecoded.startsWith("https://", ignoreCase = true)
                 ) {
+                    embeddedUrls += valDecoded
                     findings += UrlFinding(
                         title = "Embedded redirect URL in parameter \"$keyDecoded\"",
                         detail = valDecoded.take(120),
                         severity = OfflineRiskLevel.MODERATE
                     )
                 } else {
-                    tryDecodeBase64Text(valDecoded)?.let { decodedB64 ->
+                    val jwtSummary = tryDecodeJwt(valDecoded)
+                    if (jwtSummary != null) {
                         findings += UrlFinding(
-                            title = "Base64-encoded value in \"$keyDecoded\"",
-                            detail = "Decodes to: \"${decodedB64.take(100)}\"",
-                            severity = OfflineRiskLevel.LOW
+                            title = "JWT token found in parameter \"$keyDecoded\"",
+                            detail = jwtSummary,
+                            severity = OfflineRiskLevel.MODERATE
                         )
+                    } else {
+                        tryDecodeBase64Text(valDecoded)?.let { decodedB64 ->
+                            findings += UrlFinding(
+                                title = "Base64-encoded value in \"$keyDecoded\"",
+                                detail = "Decodes to: \"${decodedB64.take(100)}\"",
+                                severity = OfflineRiskLevel.LOW
+                            )
+                        }
                     }
                 }
             }
@@ -274,20 +331,51 @@ object OfflineUrlInspector {
             original = original,
             normalized = normalized,
             cleanedUrl = cleanedUrl,
+            defangedUrl = defang(cleanedUrl),
             removedTrackers = removedTrackers.distinct(),
             scheme = scheme,
             host = host,
             port = port,
             path = path,
+            fragment = rawFragment,
             decodedParams = decodedParams,
+            embeddedUrls = embeddedUrls.distinct(),
             riskLevel = riskLevel,
             findings = findings.sortedByDescending { it.severity.ordinal }
         )
     }
 
-    private fun isTrackingParam(key: String): Boolean {
+    private fun isTrackingParam(
+        key: String,
+        extraTrackingParams: Set<String> = emptySet(),
+        aggressiveClean: Boolean = false
+    ): Boolean {
         val lower = key.lowercase(Locale.US)
-        return lower in TRACKING_PARAMS || TRACKING_PARAM_PREFIXES.any { lower.startsWith(it) }
+        return lower in TRACKING_PARAMS ||
+            lower in extraTrackingParams ||
+            (aggressiveClean && lower in AGGRESSIVE_REFERRAL_PARAMS) ||
+            TRACKING_PARAM_PREFIXES.any { lower.startsWith(it) }
+    }
+
+    private fun tryDecodeJwt(value: String): String? {
+        val segments = value.split('.')
+        if (segments.size != 3 || segments.any { it.length < 4 }) return null
+        if (!segments[0].startsWith("eyJ")) return null
+        val header = decodeBase64UrlJson(segments[0]) ?: return null
+        val payload = decodeBase64UrlJson(segments[1]) ?: return null
+        if (!header.startsWith("{") || !payload.startsWith("{")) return null
+        return "Header: ${header.take(80)} · Payload: ${payload.take(140)}"
+    }
+
+    private fun decodeBase64UrlJson(segment: String): String? {
+        val std = segment.replace('-', '+').replace('_', '/')
+        val padded = when (std.length % 4) {
+            2 -> "$std=="
+            3 -> "$std="
+            else -> std
+        }
+        val bytes = runCatching { Base64.getDecoder().decode(padded) }.getOrNull() ?: return null
+        return String(bytes, Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
     }
 
     private fun isDirectIpHost(host: String): Boolean {

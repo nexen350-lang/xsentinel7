@@ -105,4 +105,35 @@ class OfflineFileTypeDetectorTest {
         assertTrue(dump.contains(".PNG"))
         assertEquals("(empty file)", OfflineFileTypeDetector.formatHexDump(ByteArray(0)))
     }
+
+    @Test
+    fun calculatesEntropyAndFlagsRiskyZipEntries() {
+        val zeros = ByteArray(1024) { 0 }
+        assertEquals(0.0, OfflineFileTypeDetector.calculateEntropy(zeros), 0.001)
+
+        val uniform = ByteArray(256) { it.toByte() }
+        assertEquals(8.0, OfflineFileTypeDetector.calculateEntropy(uniform), 0.001)
+
+        val zipHeader = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00)
+        val zipWithExe = OfflineFileTypeDetector.detect(
+            header = zipHeader,
+            fileName = "bundle.zip",
+            fileSizeBytes = 2048L,
+            zipEntryNames = listOf("readme.txt", "dropper.exe")
+        )
+        assertEquals("ZIP", zipWithExe.detected.shortName)
+        assertTrue(zipWithExe.zipRiskyEntries.contains("dropper.exe"))
+        assertTrue(zipWithExe.warnings.any { it.contains("executable/package") })
+
+        val pemHeader = "-----BEGIN CERTIFICATE-----\nMII".toByteArray(Charsets.US_ASCII)
+        val pem = OfflineFileTypeDetector.detect(pemHeader, "cert.pem", 512L)
+        assertEquals("PEM", pem.detected.shortName)
+        assertEquals(FileVerdict.MATCH, pem.verdict)
+
+        val zstdHeader = byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte(), 0x00, 0x00)
+        val zstd = OfflineFileTypeDetector.detect(zstdHeader, "archive.zst", 512L)
+        assertEquals("ZSTD", zstd.detected.shortName)
+        assertEquals(FileVerdict.MATCH, zstd.verdict)
+    }
 }
+

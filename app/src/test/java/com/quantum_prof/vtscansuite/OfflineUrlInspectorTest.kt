@@ -68,5 +68,34 @@ class OfflineUrlInspectorTest {
         assertEquals(OfflineRiskLevel.MODERATE, res.riskLevel)
         assertTrue(res.findings.any { it.title.contains("Embedded redirect URL") })
         assertTrue(res.findings.any { it.title.contains("Base64-encoded value") })
+        assertTrue(res.embeddedUrls.any { it.contains("target.example") })
+    }
+
+    @Test
+    fun defangsAndRefangsUrlsAndAppliesCustomTrackingRules() {
+        val defanged = OfflineUrlInspector.defang("https://evil.example.com/login?id=1")
+        assertEquals("hxxps://evil[.]example[.]com/login?id=1", defanged)
+        assertEquals("https://evil.example.com/login?id=1", OfflineUrlInspector.refang(defanged))
+
+        val res = OfflineUrlInspector.inspect(
+            rawInput = "hxxps://shop[.]example[.]com/item?id=9&tag=aff&custom_trk=abc",
+            extraTrackingParams = setOf("custom_trk"),
+            aggressiveClean = true
+        )
+        assertEquals("https://shop.example.com/item?id=9", res.cleanedUrl)
+        assertTrue(res.removedTrackers.contains("tag"))
+        assertTrue(res.removedTrackers.contains("custom_trk"))
+        assertTrue(res.findings.any { it.title.contains("Refanged") })
+    }
+
+    @Test
+    fun decodesJwtTokenParameterOffline() {
+        val header = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray(Charsets.UTF_8))
+        val payload = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"user123","role":"viewer"}""".toByteArray(Charsets.UTF_8))
+        val res = OfflineUrlInspector.inspect("https://example.com/auth?token=$header.$payload.sig")
+        assertTrue(res.findings.any { it.title.contains("JWT") })
     }
 }
+

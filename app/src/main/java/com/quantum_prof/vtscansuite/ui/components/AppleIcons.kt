@@ -660,6 +660,72 @@ object AppleIcons {
             }
         }.build()
     }
+
+    val Search: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AppleSearch",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16.6f, 10.7f)
+                arcTo(5.9f, 5.9f, 0f, true, true, 4.8f, 10.7f)
+                arcTo(5.9f, 5.9f, 0f, true, true, 16.6f, 10.7f)
+                close()
+                moveTo(15.1f, 15.1f)
+                lineTo(19.8f, 19.8f)
+            }
+        }.build()
+    }
+
+    val ArchiveBox: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AppleArchiveBox",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Rounded top lid
+                moveTo(5.0f, 4.4f)
+                horizontalLineTo(19.0f)
+                curveTo(20.1f, 4.4f, 21.0f, 5.3f, 21.0f, 6.4f)
+                verticalLineTo(7.4f)
+                curveTo(21.0f, 8.5f, 20.1f, 9.4f, 19.0f, 9.4f)
+                horizontalLineTo(5.0f)
+                curveTo(3.9f, 9.4f, 3.0f, 8.5f, 3.0f, 7.4f)
+                verticalLineTo(6.4f)
+                curveTo(3.0f, 5.3f, 3.9f, 4.4f, 5.0f, 4.4f)
+                close()
+                // Rounded box body
+                moveTo(5.0f, 9.4f)
+                verticalLineTo(17.2f)
+                curveTo(5.0f, 18.8f, 6.3f, 20.0f, 7.8f, 20.0f)
+                horizontalLineTo(16.2f)
+                curveTo(17.7f, 20.0f, 19.0f, 18.8f, 19.0f, 17.2f)
+                verticalLineTo(9.4f)
+                // Extract arrow down inside box
+                moveTo(12.0f, 12.1f)
+                verticalLineTo(16.7f)
+                moveTo(9.6f, 14.4f)
+                lineTo(12.0f, 16.8f)
+                lineTo(14.4f, 14.4f)
+            }
+        }.build()
+    }
 }
 
 /**

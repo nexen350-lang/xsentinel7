@@ -344,6 +344,169 @@ object OfflineTrackerDatabase {
             category = TrackerCategory.PROFILING,
             needles = listOf("Lcom/datadog/android/"),
             note = "Real-user monitoring, logs, and session telemetry."
+        ),
+        TrackerSignature(
+            id = "fullstory",
+            name = "FullStory",
+            category = TrackerCategory.PROFILING,
+            needles = listOf("Lcom/fullstory/"),
+            note = "Session replay and user interaction recording."
+        ),
+        TrackerSignature(
+            id = "uxcam",
+            name = "UXCam",
+            category = TrackerCategory.PROFILING,
+            needles = listOf("Lcom/uxcam/"),
+            note = "Screen recording, heatmaps, and gesture analytics."
+        ),
+        TrackerSignature(
+            id = "logrocket",
+            name = "LogRocket",
+            category = TrackerCategory.PROFILING,
+            needles = listOf("Lcom/logrocket/"),
+            note = "Mobile session replay and network telemetry."
+        ),
+        TrackerSignature(
+            id = "new_relic",
+            name = "New Relic Mobile",
+            category = TrackerCategory.PROFILING,
+            needles = listOf("Lcom/newrelic/agent/android/"),
+            note = "Performance monitoring and behavioral telemetry."
+        ),
+        TrackerSignature(
+            id = "dynatrace",
+            name = "Dynatrace OneAgent",
+            category = TrackerCategory.PROFILING,
+            needles = listOf("Lcom/dynatrace/android/"),
+            note = "Session monitoring, crashes, and request tracing."
+        ),
+        TrackerSignature(
+            id = "appdynamics",
+            name = "Cisco AppDynamics",
+            category = TrackerCategory.PROFILING,
+            needles = listOf("Lcom/appdynamics/eumagent/"),
+            note = "End-user monitoring and telemetry SDK."
+        ),
+        // Additional Ads & Mediation
+        TrackerSignature(
+            id = "smaato",
+            name = "Smaato Ads",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lcom/smaato/sdk/"),
+            note = "Programmatic mobile advertising SDK."
+        ),
+        TrackerSignature(
+            id = "pubmatic",
+            name = "PubMatic OpenWrap",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lcom/pubmatic/sdk/"),
+            note = "Header-bidding ad monetization network."
+        ),
+        TrackerSignature(
+            id = "criteo",
+            name = "Criteo",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lcom/criteo/publisher/"),
+            note = "Retargeting and commerce ad network."
+        ),
+        TrackerSignature(
+            id = "tapjoy",
+            name = "Tapjoy (Unity)",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lcom/tapjoy/"),
+            note = "Rewarded video and offerwall monetization."
+        ),
+        TrackerSignature(
+            id = "bidmachine",
+            name = "BidMachine",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lio/bidmachine/"),
+            note = "In-app ad bidding and monetization SDK."
+        ),
+        TrackerSignature(
+            id = "ogury",
+            name = "Ogury",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lcom/ogury/"),
+            note = "Mobile advertising and audience data SDK."
+        ),
+        TrackerSignature(
+            id = "moloco",
+            name = "Moloco Ads",
+            category = TrackerCategory.ADS,
+            needles = listOf("Lcom/moloco/sdk/"),
+            note = "Machine-learning programmatic ad SDK."
+        ),
+        // Additional Analytics / Attribution / Push / Crash
+        TrackerSignature(
+            id = "adobe_analytics",
+            name = "Adobe Experience / Analytics",
+            category = TrackerCategory.ANALYTICS,
+            needles = listOf("Lcom/adobe/marketing/mobile/"),
+            note = "Enterprise analytics and audience segmentation."
+        ),
+        TrackerSignature(
+            id = "heap",
+            name = "Heap Analytics",
+            category = TrackerCategory.ANALYTICS,
+            needles = listOf("Lcom/heapanalytics/android/"),
+            note = "Automatic interaction and event capture."
+        ),
+        TrackerSignature(
+            id = "clever_push",
+            name = "Airship (Urban Airship)",
+            category = TrackerCategory.PUSH,
+            needles = listOf("Lcom/urbanairship/"),
+            note = "Push notifications, messaging, and engagement."
+        ),
+        TrackerSignature(
+            id = "leanplum",
+            name = "Leanplum",
+            category = TrackerCategory.PUSH,
+            needles = listOf("Lcom/leanplum/"),
+            note = "Marketing automation and retention messaging."
+        ),
+        TrackerSignature(
+            id = "batch",
+            name = "Batch",
+            category = TrackerCategory.PUSH,
+            needles = listOf("Lcom/batch/android/"),
+            note = "Push messaging and customer engagement SDK."
+        ),
+        TrackerSignature(
+            id = "instabug",
+            name = "Instabug",
+            category = TrackerCategory.CRASH,
+            needles = listOf("Lcom/instabug/"),
+            note = "Bug reporting, crash logs, and diagnostics."
+        ),
+        TrackerSignature(
+            id = "raygun",
+            name = "Raygun",
+            category = TrackerCategory.CRASH,
+            needles = listOf("Lcom/raygun/raygun4android/"),
+            note = "Crash reporting and performance tracking."
+        ),
+        TrackerSignature(
+            id = "acra",
+            name = "ACRA Crash Reporting",
+            category = TrackerCategory.CRASH,
+            needles = listOf("Lorg/acra/"),
+            note = "Open-source Android crash reporter."
+        ),
+        TrackerSignature(
+            id = "mytracker",
+            name = "VK MyTracker",
+            category = TrackerCategory.ATTRIBUTION,
+            needles = listOf("Lcom/my/tracker/"),
+            note = "Install attribution and marketing analytics."
+        ),
+        TrackerSignature(
+            id = "airbridge",
+            name = "Airbridge",
+            category = TrackerCategory.ATTRIBUTION,
+            needles = listOf("Lco/ab180/airbridge/"),
+            note = "Cross-platform attribution and deep-link tracking."
         )
     )
 
@@ -393,6 +556,34 @@ object OfflineTrackerDatabase {
                 sources = info.second.sorted()
             )
         }.sortedWith(compareBy({ it.signature.category.ordinal }, { it.signature.name }))
+    }
+
+    /**
+     * Computes a heuristic privacy score (0 = heavy tracking, 100 = clean) weighted by SDK category.
+     */
+    fun computePrivacyScore(matches: List<TrackerMatch>): Int {
+        if (matches.isEmpty()) return 100
+        var penalty = 0
+        for (m in matches) {
+            penalty += when (m.signature.category) {
+                TrackerCategory.PROFILING -> 22
+                TrackerCategory.ADS -> 16
+                TrackerCategory.ATTRIBUTION -> 14
+                TrackerCategory.SOCIAL -> 12
+                TrackerCategory.PUSH -> 8
+                TrackerCategory.ANALYTICS -> 7
+                TrackerCategory.CRASH -> 3
+            }
+        }
+        return (100 - penalty).coerceIn(0, 100)
+    }
+
+    fun privacyLabel(score: Int): String = when {
+        score >= 95 -> "Very Clean"
+        score >= 75 -> "Light Telemetry"
+        score >= 50 -> "Moderate Tracking"
+        score >= 25 -> "Heavy Tracking"
+        else -> "Aggressive Tracking"
     }
 
     internal fun containsAscii(haystack: ByteArray, needle: ByteArray): Boolean {

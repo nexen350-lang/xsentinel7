@@ -26,12 +26,21 @@ data class FileTypeInspection(
     val verdict: FileVerdict,
     val warnings: List<String>,
     val hexDump: String,
-    val isZipContainer: Boolean
+    val isZipContainer: Boolean,
+    val entropyBitsPerByte: Double = 0.0,
+    val zipEntryCount: Int = 0,
+    val zipUncompressedBytes: Long = 0L,
+    val zipSampleEntries: List<String> = emptyList(),
+    val zipRiskyEntries: List<String> = emptyList(),
+    val md5: String? = null,
+    val sha1: String? = null,
+    val sha256: String? = null
 )
 
 /**
  * Pure JVM magic-byte file type detector with ZIP subtype inspection (APK/JAR/Office/EPUB),
- * extension mismatch warnings, double-extension detection, and RTL/zero-width spoof checks.
+ * Shannon entropy analysis, extension mismatch warnings, double-extension detection,
+ * and RTL/zero-width spoof checks.
  */
 object OfflineFileTypeDetector {
 
@@ -56,7 +65,11 @@ object OfflineFileTypeDetector {
         header: ByteArray,
         fileName: String,
         fileSizeBytes: Long,
-        zipEntryNames: List<String> = emptyList()
+        zipEntryNames: List<String> = emptyList(),
+        hexDumpBytes: Int = 48,
+        entropySample: ByteArray = header,
+        zipEntryCount: Int = zipEntryNames.size,
+        zipUncompressedBytes: Long = 0L
     ): FileTypeInspection {
         val claimedExt = extractExtension(fileName)
         val isZipHeader = startsWith(header, 0x50, 0x4B, 0x03, 0x04) ||
@@ -86,7 +99,33 @@ object OfflineFileTypeDetector {
             warnings += "Double extension detected (\".$previousExt.$claimedExt\"): executable or package disguised behind a harmless extension."
         }
 
-        // 3. Extension vs. true magic-byte verdict
+        // 3. Nested risky entries inside generic ZIP containers
+        val zipRisky = if (isZipHeader && detected.shortName == "ZIP") {
+            zipEntryNames.filter { name ->
+                val entryExt = extractExtension(name)
+                entryExt != null && entryExt in RISKY_EXTS
+            }.take(12)
+        } else {
+            emptyList()
+        }
+        if (zipRisky.isNotEmpty()) {
+            warnings += "Archive contains ${zipRisky.size} executable/package entry(s), e.g. \"${zipRisky.first()}\"."
+        }
+
+        // 4. High entropy note (possible encryption or packing)
+        val entropy = calculateEntropy(entropySample)
+        if (entropySample.size >= 256 && entropy >= 7.75 &&
+            detected.category !in setOf("Archive", "Media", "Image") &&
+            detected.shortName !in setOf("APK", "DOCX", "XLSX", "PPTX", "EPUB", "PDF")
+        ) {
+            warnings += String.format(
+                Locale.US,
+                "Very high entropy (%.2f bits/byte): content appears compressed, encrypted, or packed.",
+                entropy
+            )
+        }
+
+        // 5. Extension vs. true magic-byte verdict
         val verdict = when {
             spoofChars.isNotEmpty() || hasDoubleExtension -> FileVerdict.SPOOFED
             claimedExt == null -> FileVerdict.NO_EXTENSION
@@ -111,9 +150,31 @@ object OfflineFileTypeDetector {
             detected = detected,
             verdict = verdict,
             warnings = warnings,
-            hexDump = formatHexDump(header, maxBytes = 48),
-            isZipContainer = isZipHeader
+            hexDump = formatHexDump(header, maxBytes = hexDumpBytes),
+            isZipContainer = isZipHeader,
+            entropyBitsPerByte = entropy,
+            zipEntryCount = zipEntryCount,
+            zipUncompressedBytes = zipUncompressedBytes,
+            zipSampleEntries = zipEntryNames.take(30),
+            zipRiskyEntries = zipRisky
         )
+    }
+
+    fun calculateEntropy(bytes: ByteArray): Double {
+        if (bytes.isEmpty()) return 0.0
+        val counts = IntArray(256)
+        for (b in bytes) {
+            counts[b.toInt() and 0xFF]++
+        }
+        val total = bytes.size.toDouble()
+        var entropy = 0.0
+        for (c in counts) {
+            if (c > 0) {
+                val p = c / total
+                entropy -= p * (kotlin.math.ln(p) / kotlin.math.ln(2.0))
+            }
+        }
+        return entropy
     }
 
     private fun refineZipFormat(entries: List<String>, claimedExt: String?): DetectedFormat {
@@ -282,9 +343,47 @@ object OfflineFileTypeDetector {
             "XZ", "XZ Compressed Stream", "application/x-xz",
             setOf("xz", "txz"), "Archive"
         )
+        startsWith(b, 0x28, 0xB5, 0x2F, 0xFD) -> DetectedFormat(
+            "ZSTD", "Zstandard Compressed Archive", "application/zstd",
+            setOf("zst", "tzst"), "Archive"
+        )
+        startsWith(b, 0x04, 0x22, 0x4D, 0x18) -> DetectedFormat(
+            "LZ4", "LZ4 Compressed Frame", "application/x-lz4",
+            setOf("lz4"), "Archive"
+        )
+        startsWithAscii(b, "MSCF") -> DetectedFormat(
+            "CAB", "Windows Cabinet Archive", "application/vnd.ms-cab-compressed",
+            setOf("cab"), "Archive"
+        )
         b.size > 262 && matchesAsciiAt(b, 257, "ustar") -> DetectedFormat(
             "TAR", "POSIX TAR Archive", "application/x-tar",
             setOf("tar"), "Archive"
+        )
+
+        // Forensic, network capture & shortcut formats
+        startsWith(b, 0x0A, 0x0D, 0x0D, 0x0A) -> DetectedFormat(
+            "PCAPNG", "Next-Gen Packet Capture", "application/x-pcapng",
+            setOf("pcapng", "pcap"), "Network"
+        )
+        startsWith(b, 0xD4, 0xC3, 0xB2, 0xA1) || startsWith(b, 0xA1, 0xB2, 0xC3, 0xD4) -> DetectedFormat(
+            "PCAP", "Packet Capture File", "application/vnd.tcpdump.pcap",
+            setOf("pcap", "cap"), "Network"
+        )
+        startsWith(b, 0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00) -> DetectedFormat(
+            "LNK", "Windows Shell Shortcut", "application/x-ms-shortcut",
+            setOf("lnk"), "Executable", isExecutableOrRisky = true
+        )
+        startsWithAscii(b, "d8:announce") || startsWithAscii(b, "d13:announce") -> DetectedFormat(
+            "TORRENT", "BitTorrent Metadata File", "application/x-bittorrent",
+            setOf("torrent"), "Metadata"
+        )
+        startsWithAscii(b, "-----BEGIN ") -> DetectedFormat(
+            "PEM", "PEM Certificate / Key Block", "application/x-pem-file",
+            setOf("pem", "crt", "cer", "key", "csr", "pub"), "Certificate"
+        )
+        startsWith(b, 0xEF, 0xBB, 0xBF) -> DetectedFormat(
+            "UTF-8 BOM", "UTF-8 Text with Byte Order Mark", "text/plain",
+            setOf("txt", "csv", "json", "xml", "log", "ps1", "bat"), "Text / Markup"
         )
 
         // Media
