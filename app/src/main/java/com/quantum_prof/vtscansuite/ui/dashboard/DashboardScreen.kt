@@ -87,6 +87,7 @@ import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.ExpressiveProgressBar
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
+import com.quantum_prof.vtscansuite.ui.components.FrostedGlassOpaqueFillBrush
 import com.quantum_prof.vtscansuite.ui.components.ambientSlateBackdrop
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.dashboard.components.ClipboardBanner
@@ -96,6 +97,7 @@ import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
+import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
 import com.quantum_prof.vtscansuite.ui.theme.BackdropSageGlow
 import com.quantum_prof.vtscansuite.ui.theme.BackdropSteelGlow
@@ -103,6 +105,7 @@ import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarFill
 import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarHairline
 import com.quantum_prof.vtscansuite.ui.theme.IconSilverTile
 import com.quantum_prof.vtscansuite.ui.theme.IconSilverTint
+import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
