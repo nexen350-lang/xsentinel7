@@ -109,6 +109,8 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.IconSilverTile
+import com.quantum_prof.vtscansuite.ui.theme.IconSilverTint
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
@@ -205,8 +207,8 @@ private fun OfflineToolsHub(
                 title = "Tracker Detector",
                 subtitle = "66+ SDK signatures & privacy score",
                 icon = AppleIcons.Radar,
-                iconTint = AppleOrange,
-                iconTileColor = TintOrange,
+                iconTint = IconSilverTint,
+                iconTileColor = IconSilverTile,
                 onClick = { onOpenTool(OfflineTool.TrackerDetector) },
                 modifier = Modifier
                     .weight(1f)
@@ -216,8 +218,8 @@ private fun OfflineToolsHub(
                 title = "Exported Components",
                 subtitle = "Risk audit & adb commands",
                 icon = AppleIcons.LockOpen,
-                iconTint = AppleRed,
-                iconTileColor = TintRed,
+                iconTint = IconSilverTint,
+                iconTileColor = IconSilverTile,
                 onClick = { onOpenTool(OfflineTool.ExportedComponents) },
                 modifier = Modifier
                     .weight(1f)
@@ -235,8 +237,8 @@ private fun OfflineToolsHub(
                 title = "URL Inspector",
                 subtitle = "Defang, JWT decode & cleaner",
                 icon = AppleIcons.Link,
-                iconTint = AppleBlue,
-                iconTileColor = Color(0xFF0A2440),
+                iconTint = IconSilverTint,
+                iconTileColor = IconSilverTile,
                 onClick = { onOpenTool(OfflineTool.UrlInspector) },
                 modifier = Modifier
                     .weight(1f)
@@ -246,8 +248,8 @@ private fun OfflineToolsHub(
                 title = "File Type Detector",
                 subtitle = "Magic bytes, entropy & ZIP peek",
                 icon = AppleIcons.DocSearch,
-                iconTint = AppleGreen,
-                iconTileColor = TintGreen,
+                iconTint = IconSilverTint,
+                iconTileColor = IconSilverTile,
                 onClick = { onOpenTool(OfflineTool.FileTypeDetector) },
                 modifier = Modifier
                     .weight(1f)
@@ -265,8 +267,8 @@ private fun OfflineToolsHub(
                 title = "OSINT Dork Builder",
                 subtitle = "8 engines, operators & bookmarks",
                 icon = AppleIcons.Search,
-                iconTint = Color(0xFF8E8CFF),
-                iconTileColor = Color(0xFF1E1D44),
+                iconTint = IconSilverTint,
+                iconTileColor = IconSilverTile,
                 onClick = { onOpenTool(OfflineTool.OsintDorkBuilder) },
                 modifier = Modifier
                     .weight(1f)
@@ -276,8 +278,8 @@ private fun OfflineToolsHub(
                 title = "APK Extractor",
                 subtitle = "Certs, hashes & split bundles",
                 icon = AppleIcons.ArchiveBox,
-                iconTint = ApplePurple,
-                iconTileColor = Color(0xFF2A1538),
+                iconTint = IconSilverTint,
+                iconTileColor = IconSilverTile,
                 onClick = { onOpenTool(OfflineTool.ApkExtractor) },
                 modifier = Modifier
                     .weight(1f)

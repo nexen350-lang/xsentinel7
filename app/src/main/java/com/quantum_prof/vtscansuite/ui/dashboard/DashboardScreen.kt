@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -51,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -90,24 +87,23 @@ import com.quantum_prof.vtscansuite.ui.components.AppleIcons
 import com.quantum_prof.vtscansuite.ui.components.ExpressiveProgressBar
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
-import com.quantum_prof.vtscansuite.ui.components.FrostedGlassOpaqueFillBrush
+import com.quantum_prof.vtscansuite.ui.components.ambientSlateBackdrop
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.dashboard.components.ClipboardBanner
-import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
 import com.quantum_prof.vtscansuite.ui.theme.AmoledChevron
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
-import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
-import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
-import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
-import com.quantum_prof.vtscansuite.ui.theme.TintBlue
+import com.quantum_prof.vtscansuite.ui.theme.BackdropSageGlow
+import com.quantum_prof.vtscansuite.ui.theme.BackdropSteelGlow
+import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarFill
+import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarHairline
+import com.quantum_prof.vtscansuite.ui.theme.IconSilverTile
+import com.quantum_prof.vtscansuite.ui.theme.IconSilverTint
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
-import com.quantum_prof.vtscansuite.ui.theme.TintOrange
-import com.quantum_prof.vtscansuite.ui.theme.TintPurple
 import com.quantum_prof.vtscansuite.ui.theme.TintRed
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import com.quantum_prof.vtscansuite.ui.theme.subPageTransition
@@ -256,24 +252,31 @@ fun DashboardScreen(
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
+    val backdropGlow = if (currentScreen == DashboardSubScreen.WebsiteTrustCheck) {
+        BackdropSageGlow
+    } else {
+        BackdropSteelGlow
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .ambientSlateBackdrop(primaryGlow = backdropGlow)
     ) {
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = AmoledBlack,
+            containerColor = Color.Transparent,
             topBar = {
-                TopAppBar(
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = AmoledBlack,
-                        scrolledContainerColor = AmoledBlack,
-                        titleContentColor = AmoledTextPrimary,
-                        navigationIconContentColor = AmoledTextPrimary,
-                        actionIconContentColor = AmoledTextPrimary
-                    ),
+                Column {
+                    TopAppBar(
+                        scrollBehavior = scrollBehavior,
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = GlassNavBarFill,
+                            scrolledContainerColor = GlassNavBarFill,
+                            titleContentColor = AmoledTextPrimary,
+                            navigationIconContentColor = AmoledTextPrimary,
+                            actionIconContentColor = AmoledTextPrimary
+                        ),
                     title = {
                         Text(
                             text = when (currentScreen) {
@@ -344,8 +347,15 @@ fun DashboardScreen(
                                 }
                             )
                         }
-                    }
-                )
+                        }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.6.dp)
+                            .background(GlassNavBarHairline)
+                    )
+                }
             }
         ) { innerPadding ->
             AnimatedContent(
@@ -457,15 +467,12 @@ fun DashboardScreen(
             }
         }
 
-        // Centered floating capsule bottom navigation (Home, History, Settings only)
+        // Full-width flat smoked frosted-glass bottom navigation bar
         if (isTopTab) {
-            FloatingBottomNavBar(
+            FullWidthBottomNavBar(
                 currentScreen = currentScreen,
                 onSelect = { currentScreen = it },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 14.dp)
+                modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
 
@@ -639,107 +646,96 @@ fun DashboardScreen(
 }
 
 // ====================================================================================
-// FLOATING CAPSULE NAVIGATION BAR (Scan / History / Settings)
+// FLAT FULL-WIDTH FROSTED BOTTOM NAVIGATION BAR (Home / History / Settings)
 // ====================================================================================
 @Composable
-private fun FloatingBottomNavBar(
+private fun FullWidthBottomNavBar(
     currentScreen: DashboardSubScreen,
     onSelect: (DashboardSubScreen) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Column(
         modifier = modifier
-            .height(70.dp)
-            .frostedGlass(
-                shape = RoundedCornerShape(50),
-                fillBrush = FrostedGlassOpaqueFillBrush
-            ),
-        shape = RoundedCornerShape(50),
-        color = Color.Transparent,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
+            .fillMaxWidth()
+            .background(GlassNavBarFill)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.6.dp)
+                .background(GlassNavBarHairline)
+        )
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(62.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            NavCapsuleTab(
-                label = "Scan",
+            NavBarTab(
+                label = "Home",
                 icon = AppleIcons.ShieldCheck,
                 selected = currentScreen == DashboardSubScreen.Home,
-                onClick = { onSelect(DashboardSubScreen.Home) }
+                onClick = { onSelect(DashboardSubScreen.Home) },
+                modifier = Modifier.weight(1f)
             )
-            NavCapsuleTab(
+            NavBarTab(
                 label = "History",
                 icon = AppleIcons.HistoryClock,
                 selected = currentScreen == DashboardSubScreen.SavedScans,
-                onClick = { onSelect(DashboardSubScreen.SavedScans) }
+                onClick = { onSelect(DashboardSubScreen.SavedScans) },
+                modifier = Modifier.weight(1f)
             )
-            NavCapsuleTab(
+            NavBarTab(
                 label = "Settings",
                 icon = AppleIcons.Sliders,
                 selected = currentScreen == DashboardSubScreen.Settings,
-                onClick = { onSelect(DashboardSubScreen.Settings) }
+                onClick = { onSelect(DashboardSubScreen.Settings) },
+                modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
 @Composable
-private fun NavCapsuleTab(
+private fun NavBarTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val scale = pressScaleState(interaction, scaleDown = 0.95f)
+    val scale = pressScaleState(interaction, scaleDown = 0.94f)
     val tint = if (selected) AppleBlue else AmoledTextSecondary
-    val tabShape = RoundedCornerShape(50)
 
-    Box(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .fillMaxHeight()
             .scaleOnPress(scale)
-            .clip(tabShape)
-            .then(
-                if (selected) {
-                    Modifier
-                        .background(FrostedGlassHighFillBrush, tabShape)
-                        .border(0.6.dp, GlassBorderSubtle, tabShape)
-                } else {
-                    Modifier
-                }
-            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
-            )
-            .padding(horizontal = if (selected) 20.dp else 22.dp),
-        contentAlignment = Alignment.Center
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(24.dp)
-            )
-            if (selected) {
-                Text(
-                    text = label,
-                    color = AppleBlue,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -858,7 +854,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 8.dp, bottom = 136.dp),
+            .padding(top = 8.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // Native iOS rounded status card
@@ -932,8 +928,8 @@ fun HomeScreen(
                     title = "Scan link",
                     subtitle = "URLs, domains & IPs",
                     icon = AppleIcons.Link,
-                    iconTint = AppleBlue,
-                    iconTileColor = TintBlue,
+                    iconTint = IconSilverTint,
+                    iconTileColor = IconSilverTile,
                     onClick = { onNavigateTo(DashboardSubScreen.UrlScan) },
                     modifier = Modifier
                         .weight(1f)
@@ -943,8 +939,8 @@ fun HomeScreen(
                     title = "Check file",
                     subtitle = "Docs, images & APKs",
                     icon = AppleIcons.Document,
-                    iconTint = AppleGreen,
-                    iconTileColor = TintGreen,
+                    iconTint = IconSilverTint,
+                    iconTileColor = IconSilverTile,
                     onClick = { onNavigateTo(DashboardSubScreen.CustomFileScan) },
                     modifier = Modifier
                         .weight(1f)
@@ -962,8 +958,8 @@ fun HomeScreen(
                     title = "Installed apps",
                     subtitle = "Scan device apps",
                     icon = AppleIcons.AppsGrid,
-                    iconTint = AppleOrange,
-                    iconTileColor = TintOrange,
+                    iconTint = IconSilverTint,
+                    iconTileColor = IconSilverTile,
                     onClick = { onNavigateTo(DashboardSubScreen.InstalledApps) },
                     modifier = Modifier
                         .weight(1f)
@@ -973,8 +969,8 @@ fun HomeScreen(
                     title = "Offline tools",
                     subtitle = "No API used",
                     icon = AppleIcons.WifiSlash,
-                    iconTint = ApplePurple,
-                    iconTileColor = TintPurple,
+                    iconTint = IconSilverTint,
+                    iconTileColor = IconSilverTile,
                     onClick = { onNavigateTo(DashboardSubScreen.OfflineTools) },
                     modifier = Modifier
                         .weight(1f)
@@ -999,8 +995,8 @@ fun HomeScreen(
                 ) {
                     AppleCircleIconBadge(
                         icon = AppleIcons.Globe,
-                        iconTint = Color(0xFF64D2FF),
-                        containerColor = Color(0xFF0A2C38),
+                        iconTint = IconSilverTint,
+                        containerColor = IconSilverTile,
                         size = 44.dp,
                         iconSize = 22.dp
                     )

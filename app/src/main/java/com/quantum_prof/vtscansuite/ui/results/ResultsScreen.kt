@@ -139,6 +139,7 @@ import com.quantum_prof.vtscansuite.ui.components.SectionCard
 import com.quantum_prof.vtscansuite.ui.components.SectionHeader
 import com.quantum_prof.vtscansuite.ui.components.StatBar
 import com.quantum_prof.vtscansuite.ui.components.TagFlow
+import com.quantum_prof.vtscansuite.ui.components.ambientSlateBackdrop
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
 import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
@@ -154,7 +155,13 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.BackdropOchreGlow
+import com.quantum_prof.vtscansuite.ui.theme.BackdropOxbloodGlow
+import com.quantum_prof.vtscansuite.ui.theme.BackdropSageGlow
+import com.quantum_prof.vtscansuite.ui.theme.BackdropSteelGlow
 import com.quantum_prof.vtscansuite.ui.theme.ExpressiveColors
+import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarFill
+import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarHairline
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
@@ -592,68 +599,86 @@ fun ResultsScreen(
             label = "resultsSubPage"
         ) { currentSub ->
             if (currentSub == null) {
-                Scaffold(
-                    containerColor = AmoledBlack,
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    "Analysis report",
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = AmoledTextPrimary
-                                )
-                            },
-                            navigationIcon = {
-                                IconButton(onClick = onBackClick) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Back",
-                                        tint = AmoledTextPrimary
-                                    )
-                                }
-                            },
-                            actions = {
-                                Row(
-                                    modifier = Modifier.padding(end = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (onRefreshClick != null) {
-                                        TopBarCircleAction(
-                                            icon = Icons.Default.Refresh,
-                                            contentDescription = "Refresh from VirusTotal",
-                                            tint = AmoledTextPrimary,
-                                            onClick = onRefreshClick
+                val verdictGlow = when (verdict) {
+                    Verdict.MALICIOUS -> BackdropOxbloodGlow
+                    Verdict.SUSPICIOUS -> BackdropOchreGlow
+                    Verdict.SAFE -> BackdropSageGlow
+                    Verdict.UNKNOWN -> BackdropSteelGlow
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .ambientSlateBackdrop(primaryGlow = verdictGlow)
+                ) {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        topBar = {
+                            Column {
+                                TopAppBar(
+                                    title = {
+                                        Text(
+                                            "Analysis report",
+                                            fontSize = 20.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = AmoledTextPrimary
                                         )
-                                    }
-                                    TopBarCircleAction(
-                                        icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        contentDescription = if (isSaved) "Remove from saved" else "Save scan",
-                                        tint = if (isSaved) AppleBlue else AmoledTextSecondary,
-                                        onClick = onToggleSave
+                                    },
+                                    navigationIcon = {
+                                        IconButton(onClick = onBackClick) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Back",
+                                                tint = AmoledTextPrimary
+                                            )
+                                        }
+                                    },
+                                    actions = {
+                                        Row(
+                                            modifier = Modifier.padding(end = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (onRefreshClick != null) {
+                                                TopBarCircleAction(
+                                                    icon = Icons.Default.Refresh,
+                                                    contentDescription = "Refresh from VirusTotal",
+                                                    tint = AmoledTextPrimary,
+                                                    onClick = onRefreshClick
+                                                )
+                                            }
+                                            TopBarCircleAction(
+                                                icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                                contentDescription = if (isSaved) "Remove from saved" else "Save scan",
+                                                tint = if (isSaved) AppleBlue else AmoledTextSecondary,
+                                                onClick = onToggleSave
+                                            )
+                                            TopBarCircleAction(
+                                                icon = Icons.Default.Share,
+                                                contentDescription = "Share",
+                                                tint = AmoledTextPrimary,
+                                                onClick = { shareReport(context, report, verdict) }
+                                            )
+                                        }
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = GlassNavBarFill,
+                                        scrolledContainerColor = GlassNavBarFill
                                     )
-                                    TopBarCircleAction(
-                                        icon = Icons.Default.Share,
-                                        contentDescription = "Share",
-                                        tint = AmoledTextPrimary,
-                                        onClick = { shareReport(context, report, verdict) }
-                                    )
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = AmoledBlack,
-                                scrolledContainerColor = AmoledBlack
-                            )
-                        )
-                    }
-                ) { innerPadding ->
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(AmoledBlack)
-                            .padding(innerPadding),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(0.6.dp)
+                                        .background(GlassNavBarHairline)
+                                )
+                            }
+                        }
+                    ) { innerPadding ->
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -782,6 +807,7 @@ fun ResultsScreen(
                         }
                     }
                 }
+                }
             } else {
                 DetailSectionSubPage(
                     subPage = currentSub,
@@ -849,39 +875,51 @@ private fun DetailSectionSubPage(
     onBack: () -> Unit
 ) {
     val attr = report.data.attributes
-    Scaffold(
-        containerColor = AmoledBlack,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        subPage.title,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = AmoledTextPrimary
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = AmoledTextPrimary
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .ambientSlateBackdrop(primaryGlow = BackdropSteelGlow)
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                subPage.title,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = AmoledTextPrimary
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = AmoledTextPrimary
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = GlassNavBarFill,
+                            scrolledContainerColor = GlassNavBarFill
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AmoledBlack,
-                    scrolledContainerColor = AmoledBlack
-                )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AmoledBlack)
-                .padding(innerPadding),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.6.dp)
+                            .background(GlassNavBarHairline)
+                    )
+                }
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -998,6 +1036,7 @@ private fun DetailSectionSubPage(
                 }
             }
         }
+    }
     }
 }
 

@@ -57,6 +57,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,6 +80,11 @@ import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
+import com.quantum_prof.vtscansuite.ui.theme.BackdropBottom
+import com.quantum_prof.vtscansuite.ui.theme.BackdropMid
+import com.quantum_prof.vtscansuite.ui.theme.BackdropSlateGlow
+import com.quantum_prof.vtscansuite.ui.theme.BackdropSteelGlow
+import com.quantum_prof.vtscansuite.ui.theme.BackdropTop
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderBottom
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderTop
@@ -109,11 +115,47 @@ val FrostedGlassBorderBrush: Brush = Brush.verticalGradient(
     listOf(GlassBorderTop, GlassBorderBottom)
 )
 
+/**
+ * Soft diffused atmospheric obsidian-slate backdrop giving smoked frosted-glass cards
+ * visible depth and subtle ambient light without neon or pure-black flatness.
+ */
+fun Modifier.ambientSlateBackdrop(
+    primaryGlow: Color = BackdropSteelGlow,
+    secondaryGlow: Color = BackdropSlateGlow
+): Modifier = this.drawBehind {
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(BackdropTop, BackdropMid, BackdropBottom)
+        )
+    )
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(primaryGlow.copy(alpha = 0.50f), Color.Transparent),
+            center = Offset(size.width * 0.78f, size.height * 0.14f),
+            radius = size.maxDimension * 0.56f
+        )
+    )
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(secondaryGlow.copy(alpha = 0.42f), Color.Transparent),
+            center = Offset(size.width * 0.18f, size.height * 0.54f),
+            radius = size.maxDimension * 0.52f
+        )
+    )
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(primaryGlow.copy(alpha = 0.30f), Color.Transparent),
+            center = Offset(size.width * 0.50f, size.height * 0.94f),
+            radius = size.maxDimension * 0.46f
+        )
+    )
+}
+
 fun Modifier.frostedGlass(
     shape: Shape = VetoShapes.Card,
     fillBrush: Brush = FrostedGlassFillBrush,
     borderBrush: Brush = FrostedGlassBorderBrush,
-    borderWidth: Dp = 0.8.dp
+    borderWidth: Dp = 0.75.dp
 ): Modifier = this
     .clip(shape)
     .background(fillBrush, shape)
@@ -123,14 +165,14 @@ fun Modifier.frostedTintedGlass(
     tintColor: Color,
     accentColor: Color,
     shape: Shape = VetoShapes.Card,
-    borderWidth: Dp = 0.85.dp
+    borderWidth: Dp = 0.8.dp
 ): Modifier = this
     .clip(shape)
     .background(
         Brush.verticalGradient(
             listOf(
-                tintColor.copy(alpha = 0.86f),
-                tintColor.copy(alpha = 0.68f)
+                tintColor.copy(alpha = 0.62f),
+                tintColor.copy(alpha = 0.42f)
             )
         ),
         shape
@@ -139,8 +181,8 @@ fun Modifier.frostedTintedGlass(
         borderWidth,
         Brush.verticalGradient(
             listOf(
-                accentColor.copy(alpha = 0.42f),
-                accentColor.copy(alpha = 0.14f)
+                accentColor.copy(alpha = 0.38f),
+                accentColor.copy(alpha = 0.12f)
             )
         ),
         shape
