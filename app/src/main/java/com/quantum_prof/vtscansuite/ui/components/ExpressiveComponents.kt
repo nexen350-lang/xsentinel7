@@ -88,6 +88,11 @@ import com.quantum_prof.vtscansuite.ui.theme.BackdropTop
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderBottom
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderTop
+import com.quantum_prof.vtscansuite.ui.theme.GlassFloatingNavBorderBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassFloatingNavBorderTop
+import com.quantum_prof.vtscansuite.ui.theme.GlassFloatingNavBottom
+import com.quantum_prof.vtscansuite.ui.theme.GlassFloatingNavTop
+import com.quantum_prof.vtscansuite.ui.theme.GlassMenuFill
 import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceBottom
 import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceHighBottom
 import com.quantum_prof.vtscansuite.ui.theme.GlassSurfaceHighTop
@@ -113,6 +118,14 @@ val FrostedGlassHighFillBrush: Brush = Brush.verticalGradient(
 
 val FrostedGlassBorderBrush: Brush = Brush.verticalGradient(
     listOf(GlassBorderTop, GlassBorderBottom)
+)
+
+val FrostedNavFillBrush: Brush = Brush.verticalGradient(
+    listOf(GlassFloatingNavTop, GlassFloatingNavBottom)
+)
+
+val FrostedNavBorderBrush: Brush = Brush.verticalGradient(
+    listOf(GlassFloatingNavBorderTop, GlassFloatingNavBorderBottom)
 )
 
 /**
@@ -297,7 +310,7 @@ fun HelpIcon(text: String, modifier: Modifier = Modifier) {
             expanded = open,
             onDismissRequest = { open = false },
             modifier = Modifier.widthIn(max = 300.dp),
-            containerColor = Color(0xF0222226),
+            containerColor = GlassMenuFill,
             shape = VetoShapes.Input,
             border = BorderStroke(0.75.dp, GlassBorderSubtle)
         ) {

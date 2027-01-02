@@ -52,33 +52,41 @@ private val VetoTypography = baseTypography.copy(
     ),
     headlineLarge = baseTypography.headlineLarge.copy(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 26.sp,
-        lineHeight = 32.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = baseTypography.headlineMedium.copy(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 26.sp,
-        lineHeight = 32.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.25).sp
     ),
     headlineSmall = baseTypography.headlineSmall.copy(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 26.sp,
-        lineHeight = 32.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp
     ),
     titleLarge = baseTypography.titleLarge.copy(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp
     ),
     titleMedium = baseTypography.titleMedium.copy(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp
     ),
     titleSmall = baseTypography.titleSmall.copy(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodyLarge = baseTypography.bodyLarge.copy(
         fontFamily = FontFamily.SansSerif,

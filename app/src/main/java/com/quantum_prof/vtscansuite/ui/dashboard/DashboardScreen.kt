@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -88,6 +90,8 @@ import com.quantum_prof.vtscansuite.ui.components.ExpressiveProgressBar
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassHighFillBrush
 import com.quantum_prof.vtscansuite.ui.components.FrostedGlassOpaqueFillBrush
+import com.quantum_prof.vtscansuite.ui.components.FrostedNavBorderBrush
+import com.quantum_prof.vtscansuite.ui.components.FrostedNavFillBrush
 import com.quantum_prof.vtscansuite.ui.components.ambientSlateBackdrop
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.dashboard.components.ClipboardBanner
@@ -99,10 +103,10 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.BackdropBottom
 import com.quantum_prof.vtscansuite.ui.theme.BackdropSageGlow
 import com.quantum_prof.vtscansuite.ui.theme.BackdropSteelGlow
-import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarFill
-import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarHairline
+import com.quantum_prof.vtscansuite.ui.theme.GlassFloatingNavActiveFill
 import com.quantum_prof.vtscansuite.ui.theme.IconSilverTile
 import com.quantum_prof.vtscansuite.ui.theme.IconSilverTint
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
@@ -270,16 +274,15 @@ fun DashboardScreen(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = Color.Transparent,
             topBar = {
-                Column {
-                    TopAppBar(
-                        scrollBehavior = scrollBehavior,
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = GlassNavBarFill,
-                            scrolledContainerColor = GlassNavBarFill,
-                            titleContentColor = AmoledTextPrimary,
-                            navigationIconContentColor = AmoledTextPrimary,
-                            actionIconContentColor = AmoledTextPrimary
-                        ),
+                TopAppBar(
+                    scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                        titleContentColor = AmoledTextPrimary,
+                        navigationIconContentColor = AmoledTextPrimary,
+                        actionIconContentColor = AmoledTextPrimary
+                    ),
                     title = {
                         Text(
                             text = when (currentScreen) {
@@ -352,13 +355,6 @@ fun DashboardScreen(
                         }
                         }
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.6.dp)
-                            .background(GlassNavBarHairline)
-                    )
-                }
             }
         ) { innerPadding ->
             AnimatedContent(
@@ -470,9 +466,20 @@ fun DashboardScreen(
             }
         }
 
-        // Full-width flat smoked frosted-glass bottom navigation bar
+        // Floating rounded translucent frosted-glass bottom navigation bar
         if (isTopTab) {
-            FullWidthBottomNavBar(
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(112.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, BackdropBottom.copy(alpha = 0.62f))
+                        )
+                    )
+            )
+            FloatingRoundBottomNavBar(
                 currentScreen = currentScreen,
                 onSelect = { currentScreen = it },
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -649,55 +656,52 @@ fun DashboardScreen(
 }
 
 // ====================================================================================
-// FLAT FULL-WIDTH FROSTED BOTTOM NAVIGATION BAR (Home / History / Settings)
+// FLOATING ROUNDED TRANSLUCENT BOTTOM NAVIGATION BAR (Home / History / Settings)
 // ====================================================================================
 @Composable
-private fun FullWidthBottomNavBar(
+private fun FloatingRoundBottomNavBar(
     currentScreen: DashboardSubScreen,
     onSelect: (DashboardSubScreen) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val capsuleShape = RoundedCornerShape(50)
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(GlassNavBarFill)
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 14.dp)
+            .height(64.dp)
+            .frostedGlass(
+                shape = capsuleShape,
+                fillBrush = FrostedNavFillBrush,
+                borderBrush = FrostedNavBorderBrush,
+                borderWidth = 0.85.dp
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.6.dp)
-                .background(GlassNavBarHairline)
+        NavBarTab(
+            label = "Home",
+            icon = AppleIcons.ShieldCheck,
+            selected = currentScreen == DashboardSubScreen.Home,
+            onClick = { onSelect(DashboardSubScreen.Home) },
+            modifier = Modifier.weight(1f)
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(62.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NavBarTab(
-                label = "Home",
-                icon = AppleIcons.ShieldCheck,
-                selected = currentScreen == DashboardSubScreen.Home,
-                onClick = { onSelect(DashboardSubScreen.Home) },
-                modifier = Modifier.weight(1f)
-            )
-            NavBarTab(
-                label = "History",
-                icon = AppleIcons.HistoryClock,
-                selected = currentScreen == DashboardSubScreen.SavedScans,
-                onClick = { onSelect(DashboardSubScreen.SavedScans) },
-                modifier = Modifier.weight(1f)
-            )
-            NavBarTab(
-                label = "Settings",
-                icon = AppleIcons.Sliders,
-                selected = currentScreen == DashboardSubScreen.Settings,
-                onClick = { onSelect(DashboardSubScreen.Settings) },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        NavBarTab(
+            label = "History",
+            icon = AppleIcons.HistoryClock,
+            selected = currentScreen == DashboardSubScreen.SavedScans,
+            onClick = { onSelect(DashboardSubScreen.SavedScans) },
+            modifier = Modifier.weight(1f)
+        )
+        NavBarTab(
+            label = "Settings",
+            icon = AppleIcons.Sliders,
+            selected = currentScreen == DashboardSubScreen.Settings,
+            onClick = { onSelect(DashboardSubScreen.Settings) },
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -712,24 +716,27 @@ private fun NavBarTab(
     val interaction = remember { MutableInteractionSource() }
     val scale = pressScaleState(interaction, scaleDown = 0.94f)
     val tint = if (selected) AppleBlue else AmoledTextSecondary
+    val pillShape = RoundedCornerShape(50)
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .scaleOnPress(scale)
+            .clip(pillShape)
+            .background(if (selected) GlassFloatingNavActiveFill else Color.Transparent)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(21.dp)
         )
         Text(
             text = label,
@@ -857,7 +864,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 8.dp, bottom = 104.dp),
+            .padding(top = 8.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // Native iOS rounded status card

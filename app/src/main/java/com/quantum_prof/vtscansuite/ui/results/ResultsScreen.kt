@@ -160,8 +160,6 @@ import com.quantum_prof.vtscansuite.ui.theme.BackdropOxbloodGlow
 import com.quantum_prof.vtscansuite.ui.theme.BackdropSageGlow
 import com.quantum_prof.vtscansuite.ui.theme.BackdropSteelGlow
 import com.quantum_prof.vtscansuite.ui.theme.ExpressiveColors
-import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarFill
-import com.quantum_prof.vtscansuite.ui.theme.GlassNavBarHairline
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
@@ -613,65 +611,57 @@ fun ResultsScreen(
                     Scaffold(
                         containerColor = Color.Transparent,
                         topBar = {
-                            Column {
-                                TopAppBar(
-                                    title = {
-                                        Text(
-                                            "Analysis report",
-                                            fontSize = 20.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = AmoledTextPrimary
-                                        )
-                                    },
-                                    navigationIcon = {
-                                        IconButton(onClick = onBackClick) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.ArrowBack,
-                                                contentDescription = "Back",
-                                                tint = AmoledTextPrimary
-                                            )
-                                        }
-                                    },
-                                    actions = {
-                                        Row(
-                                            modifier = Modifier.padding(end = 10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (onRefreshClick != null) {
-                                                TopBarCircleAction(
-                                                    icon = Icons.Default.Refresh,
-                                                    contentDescription = "Refresh from VirusTotal",
-                                                    tint = AmoledTextPrimary,
-                                                    onClick = onRefreshClick
-                                                )
-                                            }
-                                            TopBarCircleAction(
-                                                icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                                contentDescription = if (isSaved) "Remove from saved" else "Save scan",
-                                                tint = if (isSaved) AppleBlue else AmoledTextSecondary,
-                                                onClick = onToggleSave
-                                            )
-                                            TopBarCircleAction(
-                                                icon = Icons.Default.Share,
-                                                contentDescription = "Share",
-                                                tint = AmoledTextPrimary,
-                                                onClick = { shareReport(context, report, verdict) }
-                                            )
-                                        }
-                                    },
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = GlassNavBarFill,
-                                        scrolledContainerColor = GlassNavBarFill
+                            TopAppBar(
+                                title = {
+                                    Text(
+                                        "Analysis report",
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = AmoledTextPrimary
                                     )
+                                },
+                                navigationIcon = {
+                                    IconButton(onClick = onBackClick) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = AmoledTextPrimary
+                                        )
+                                    }
+                                },
+                                actions = {
+                                    Row(
+                                        modifier = Modifier.padding(end = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (onRefreshClick != null) {
+                                            TopBarCircleAction(
+                                                icon = Icons.Default.Refresh,
+                                                contentDescription = "Refresh from VirusTotal",
+                                                tint = AmoledTextPrimary,
+                                                onClick = onRefreshClick
+                                            )
+                                        }
+                                        TopBarCircleAction(
+                                            icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                            contentDescription = if (isSaved) "Remove from saved" else "Save scan",
+                                            tint = if (isSaved) AppleBlue else AmoledTextSecondary,
+                                            onClick = onToggleSave
+                                        )
+                                        TopBarCircleAction(
+                                            icon = Icons.Default.Share,
+                                            contentDescription = "Share",
+                                            tint = AmoledTextPrimary,
+                                            onClick = { shareReport(context, report, verdict) }
+                                        )
+                                    }
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = Color.Transparent,
+                                    scrolledContainerColor = Color.Transparent
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(0.6.dp)
-                                        .background(GlassNavBarHairline)
-                                )
-                            }
+                            )
                         }
                     ) { innerPadding ->
                         LazyColumn(
@@ -883,37 +873,29 @@ private fun DetailSectionSubPage(
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                Column {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                subPage.title,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = AmoledTextPrimary
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = AmoledTextPrimary
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = GlassNavBarFill,
-                            scrolledContainerColor = GlassNavBarFill
+                TopAppBar(
+                    title = {
+                        Text(
+                            subPage.title,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = AmoledTextPrimary
                         )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = AmoledTextPrimary
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.6.dp)
-                            .background(GlassNavBarHairline)
-                    )
-                }
+                )
             }
         ) { innerPadding ->
             LazyColumn(

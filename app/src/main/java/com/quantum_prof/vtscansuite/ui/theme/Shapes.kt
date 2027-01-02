@@ -5,8 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
 /**
- * Generously rounded, circular, and capsule shapes used for everything inside Sentinel
- * (navigation bars intentionally remain flat full-width frosted surfaces).
+ * Generously rounded, circular, and capsule shapes used across Sentinel.
  */
 object VetoShapes {
     val Card = RoundedCornerShape(26.dp)

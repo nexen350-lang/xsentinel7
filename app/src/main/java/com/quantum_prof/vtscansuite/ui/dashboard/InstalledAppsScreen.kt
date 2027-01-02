@@ -100,6 +100,7 @@ import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.AppleGreen
 import com.quantum_prof.vtscansuite.ui.theme.AppleOrange
 import com.quantum_prof.vtscansuite.ui.theme.AppleRed
+import com.quantum_prof.vtscansuite.ui.theme.BackdropTop
 import com.quantum_prof.vtscansuite.ui.theme.TintBlue
 import com.quantum_prof.vtscansuite.ui.theme.TintGreen
 import com.quantum_prof.vtscansuite.ui.theme.TintOrange
@@ -175,7 +176,6 @@ fun InstalledAppsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
     ) {
         PullToRefreshBox(
             isRefreshing = isLoading,
@@ -245,7 +245,7 @@ fun InstalledAppsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(AmoledBlack)
+                            .background(BackdropTop.copy(alpha = 0.88f))
                             .padding(horizontal = 20.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {

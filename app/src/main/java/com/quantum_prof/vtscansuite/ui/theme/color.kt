@@ -45,9 +45,15 @@ val GlassBorderTop = Color(0x2BFFFFFF)
 val GlassBorderBottom = Color(0x0FFFFFFF)
 val GlassBorderSubtle = Color(0x1FFFFFFF)
 
-// Flat full-width frosted navigation bar chrome
-val GlassNavBarFill = Color(0xC20D131E)
-val GlassNavBarHairline = Color(0x22FFFFFF)
+// Floating rounded frosted-glass capsule navigation bar tokens (balanced translucency)
+val GlassFloatingNavTop = Color(0x591B2638)
+val GlassFloatingNavBottom = Color(0x420F1623)
+val GlassFloatingNavBorderTop = Color(0x45FFFFFF)
+val GlassFloatingNavBorderBottom = Color(0x1AFFFFFF)
+val GlassFloatingNavActiveFill = Color(0x26FFFFFF)
+
+// Unified obsidian-slate container for dropdown menus and popovers
+val GlassMenuFill = Color(0xEC141B27)
 
 // Ambient atmospheric backdrop tones (not pure black, not neon)
 val BackdropTop = Color(0xFF0A0E16)

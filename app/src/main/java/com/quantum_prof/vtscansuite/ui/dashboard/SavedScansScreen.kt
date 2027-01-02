@@ -185,7 +185,6 @@ fun SavedScansScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

@@ -97,6 +97,7 @@ import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
+import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
@@ -119,8 +120,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val AccentCyan = Color(0xFF64D2FF)
-private val TintCyan = Color(0xFF0A2C38)
+private val AccentCyan = Color(0xFF6CA8E8)
+private val TintCyan = Color(0xFF14243B)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -920,7 +921,7 @@ private fun NextDnsDecisionCard(
             FlatButton(
                 text = if (existing == null) "Save decision" else "Update",
                 containerColor = decisionColor(selected),
-                contentColor = Color.Black,
+                contentColor = AmoledBlack,
                 horizontalPadding = 12.dp,
                 verticalPadding = 12.dp,
                 fontSize = 13.5.sp,

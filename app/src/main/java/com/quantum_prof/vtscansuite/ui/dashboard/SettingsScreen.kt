@@ -65,7 +65,6 @@ import com.quantum_prof.vtscansuite.ui.components.FlatButton
 import com.quantum_prof.vtscansuite.ui.components.FlatOutlinedButton
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
-import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
@@ -126,7 +125,6 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(top = 12.dp, bottom = 128.dp),

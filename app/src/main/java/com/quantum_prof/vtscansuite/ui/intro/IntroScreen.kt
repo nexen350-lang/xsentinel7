@@ -66,7 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quantum_prof.vtscansuite.ui.components.FlatButton
-import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
+import com.quantum_prof.vtscansuite.ui.components.ambientSlateBackdrop
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledTextPrimary
@@ -122,7 +122,7 @@ fun IntroScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .ambientSlateBackdrop()
             .systemBarsPadding()
             .imePadding()
             .padding(horizontal = 24.dp, vertical = 24.dp),

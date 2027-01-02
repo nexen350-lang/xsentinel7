@@ -75,6 +75,7 @@ import com.quantum_prof.vtscansuite.ui.theme.AmoledTextSecondary
 import com.quantum_prof.vtscansuite.ui.theme.AppleBlue
 import com.quantum_prof.vtscansuite.ui.theme.ApplePurple
 import com.quantum_prof.vtscansuite.ui.theme.GlassBorderSubtle
+import com.quantum_prof.vtscansuite.ui.theme.GlassMenuFill
 import com.quantum_prof.vtscansuite.ui.theme.VetoShapes
 import kotlin.math.roundToInt
 
@@ -493,7 +494,7 @@ fun DraggableAiFloatingButton(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                     shape = VetoShapes.Input,
-                    containerColor = Color(0xF0202024),
+                    containerColor = GlassMenuFill,
                     border = BorderStroke(0.75.dp, GlassBorderSubtle)
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {

@@ -61,7 +61,6 @@ import com.quantum_prof.vtscansuite.ui.components.FrostedGlassOpaqueFillBrush
 import com.quantum_prof.vtscansuite.ui.components.Pill
 import com.quantum_prof.vtscansuite.ui.components.frostedGlass
 import com.quantum_prof.vtscansuite.ui.components.frostedTintedGlass
-import com.quantum_prof.vtscansuite.ui.theme.AmoledBlack
 import com.quantum_prof.vtscansuite.ui.theme.AmoledDivider
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurface
 import com.quantum_prof.vtscansuite.ui.theme.AmoledSurfaceHigh
@@ -101,7 +100,6 @@ fun UrlScanScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -238,7 +236,6 @@ fun CustomFileScanScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
